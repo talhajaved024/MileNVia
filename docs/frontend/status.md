@@ -1,6 +1,6 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-09 · Contract `@pm/contracts` **0.10.0** (sha256 `68f811a4…`) · Git SHA: none
+Owner: Claude Code · Updated 2026-12-09 · Contract `@pm/contracts` **0.11.0** (sha256 `b3d5f3fa…`) · Git SHA: none
 (no commits). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
@@ -11,9 +11,9 @@ passes while the rest is not built yet.
 
 | Item | Observed | Recorded in `handoff-requests.md` | Result |
 |---|---|---|---|
-| `packages/contracts/openapi.yaml` | **0.10.0**, sha256 `68f811a426de52ee…`, 96 operations (generated types `77f890bd666df925…`); adds the immutable `domain` on `User`/`Identity`, `GET /users?domain=`, `domain` on invite, four marketing specialties; migration 012 | 0.10.0, `68f811a426de52ee…` | Before any change, `npm run typecheck` reported the 3 errors Codex predicted (specialty list, specialty labels, test identity); fixed (below) |
-| `docs/backend/status.md` | Updated 2026-12-09 for 0.10.0; lists the web typecheck as FAIL (Claude-owned) and the People browser verification as NOT RUN | — | Both now done on the frontend (below) |
-| `docs/backend/api-handoff.md` | 0.10.0: **BE-PEOPLE-02** department-specific People management (earlier: BE-MKT-01, BE-NOTIF-01) | Implemented | In sync |
+| `packages/contracts/openapi.yaml` | **0.11.0**, sha256 `b3d5f3fae5848c9e…`, 99 operations (generated types `a0a93140723492f0…`); adds the `marketing_department_manager` role, `Identity.canOverseeMarketing`, the `web_development` specialty, four more marketing statuses, `creatorId`/`canDelete` on tracker rows, `DELETE /marketing/tasks/{t}`, `forTask` on `/marketing/people`, `GET /analytics/software` and `GET /marketing/analytics`; migration 013 | 0.11.0, `b3d5f3fae5848c9e…` | Before any change, `npm run typecheck` reported the role, specialty and status maps and the two tracker fixtures, as Codex predicted; fixed (below) |
+| `docs/backend/status.md` | Updated 2026-12-09 for 0.11.0; lists the web typecheck as FAIL (Claude-owned) and browser acceptance as NOT RUN | — | Both now done on the frontend (below) |
+| `docs/backend/api-handoff.md` | 0.11.0: **BE-MKT-03** marketing hierarchy, task changes and workspace analytics (earlier: BE-PEOPLE-02, BE-MKT-01, BE-NOTIF-01) | Implemented | In sync |
 | Open handoff requests | HR-0014 (Low), **HR-0015** (Low, new) | HR-0014, HR-0015 | See `handoff-requests.md` |
 
 ## Environment of the recorded run
@@ -32,16 +32,29 @@ passes while the rest is not built yet.
 |---|---|---|---|
 | Strict typecheck (app, configs, E2E) | `npm run typecheck` | 0 errors | PASS |
 | Lint, zero warnings | `npm run lint` | 0 problems | PASS |
-| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker, People by department) | `npm test` | 13 files, **119 tests passed** | PASS |
+| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker incl. delete, People by department, analytics) | `npm test` | 14 files, **125 tests passed** | PASS |
 | Production build | `npm run build` | built; dev gallery absent from `dist` | PASS |
-| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **184.1 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.1 KB; AdminPage 6.0 KB) | PASS |
-| Browser E2E: **production build** against the real **0.10.0** API (fresh isolated DB seeded with all eight roles, API :3101, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | **52 passed / 0 failed** (4.7 min): auth 4, features 9, marketing 8, people 4, responsive+a11y 14, staffing 6, workflow 7. Dark-theme checks render dark (bug 12) | PASS |
+| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **184.7 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.4 KB; AdminPage 6.1 KB; the analytics page is smaller) | PASS |
+| Browser E2E: **production build** against the real **0.11.0** API (fresh isolated DB seeded with all nine roles, API :3101, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | **58 passed / 0 failed** (5.5 min): analytics 6, auth 4, features 9, marketing 8, people 4, responsive+a11y 14 (now including both analytics routes), staffing 6, workflow 7. Dark-theme checks render dark (bug 12) | PASS |
 | Browser E2E on the Vite dev server (:5173 → :3001) | `npm run e2e` | Not re-run: the shared :3001 API predates 0.9.0 and its seeded CEO login is rejected (401), so the isolated stack above was used instead | NOT RUN |
 | Field metrics (LCP/INP/CLS p75) | — | Not measured | NOT RUN |
 | Manual screen reader (NVDA/VoiceOver), 200 % zoom | — | — | NOT RUN |
 | Production build served by the API / reverse proxy | — | Phase 5, Codex-owned serving | NOT RUN |
 
 Vite warns that the main chunk is about 593 KB raw. The budget is defined on compressed initial JS, and that passes.
+
+## Contract 0.11.0: BE-MKT-03, marketing hierarchy, task changes and workspace analytics
+
+| Item (api-handoff.md 0.11.0) | Evidence | Status |
+|---|---|---|
+| **Lookups:** `marketing_department_manager` first in the Marketing role list (invite form, role menu, Marketing tab badges read "Manager"; "Manager (Marketing)" wherever both departments appear, e.g. the account menu and audit); `web_development` → *Web Development*; marketing statuses Planned, In Progress, In Review, Blocked, On Hold, Completed, Cancelled with icon + text, blank kept blank, percentage independent | `People.test.tsx`, `MarketingPage.test.tsx` (status list), `people.spec.ts`/`analytics.spec.ts` (option lists) | PASS |
+| **Brand controls:** brand manager picker and transfer from `identity.canOverseeMarketing` (department Manager, CEO; falls back to the CEO when a pre-0.11 API omits the flag); rename, *Add task* and brand actions from `brand.canManage` | `analytics.spec.ts` tests 2, 4 (Manager creates a brand for Manager A, transfers it to Manager B) | PASS |
+| **Editing rows:** every field with `task.canManage`; status, progress, completion date, remarks and link with `canUpdateProgress`; only changed fields + `expectedVersion`; links HTTP(S) or `null` to clear; owner search sends `forTask=<row>` | `MarketingPage.test.tsx` (forTask query); `analytics.spec.ts` test 3 (contributor: In Review + remark + link) | PASS |
+| **Creator rights and deletion:** *Delete* only with `canDelete`, hidden while there are unsaved edits; confirmation names the task code and title; `DELETE` with `{expectedVersion}` and CSRF, never retried; success closes the sheet and refreshes brands, rows and analytics; 409 shows the conflict and reloads the row; 404 shows "no longer available". After a transfer the former manager keeps full edit/delete of rows they created and the brand context, without brand controls | `MarketingPage.test.tsx` (exact DELETE body, stale delete); `analytics.spec.ts` test 4 (creator edit after transfer, stale delete → 409, confirmed retry, API 404 afterwards; contributor DELETE → 403); `marketing.spec.ts` transfer test updated to the 0.11.0 rule | PASS |
+| **Analytics placement:** *Analytics* first in the sidebar of both workspaces (`/analytics` software, `/marketing/analytics` marketing; also in the marketing mobile bar); a marketing-only account opening `/analytics` lands on its own; the CEO switches with a workspace control on the page or the sidebar switcher. Cached per identity, workspace and cursor; refreshed on task SSE events, marketing writes (status, owners, delete, transfer) and window focus | `AnalyticsPage.test.tsx`; `analytics.spec.ts` tests 2, 6 | PASS |
+| **Analytics data:** status doughnut from top-level `byStatus` with `total` and `unassigned` tiles (marketing `unspecified` = *No status*; an unknown status is shown with its raw value rather than dropped); work-by-person horizontal stacked bars from `items[]` with *More people* paging, totals taken from the newest page; personal heading for juniors, trainees and contributors; empty states; legend with counts and a data table for both charts | `AnalyticsPage.test.tsx` (cursor paging replaces totals, unknown status, empty, personal); `analytics.spec.ts` test 5 (shared task: overall −1, each owner −1 after deletion; a contributor's only task gone → empty personal chart) | PASS |
+| **Chart colours:** status hues from the dataviz reference ramps in a fixed lifecycle order, validated with `validate_palette.js` on this app's light (`#ffffff`) and dark (`#1a1121`) surfaces (details in ui-handoff.md §4); 2px surface gaps between segments; text in text tokens | validator output recorded; axe sweep includes both analytics routes in both themes | PASS |
+| Human review before release | — | NOT RUN |
 
 ## Contract 0.10.0: BE-PEOPLE-02, department-specific People management
 

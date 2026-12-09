@@ -3,15 +3,15 @@
 Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
 browser behavior. Severity: Critical / High / Medium / Low.
 
-Contract observed: `packages/contracts/openapi.yaml` **0.10.0** (sha256 `68f811a426de52ee…`; generated types
-`77f890bd666df925…`, 96 operations), 2026-12-09. Dated "Sync check" sections below record each earlier contract as it was observed.
+Contract observed: `packages/contracts/openapi.yaml` **0.11.0** (sha256 `b3d5f3fae5848c9e…`; generated types
+`a0a93140723492f0…`, 99 operations), 2026-12-09. Dated "Sync check" sections below record each earlier contract as it was observed.
 The verification notes in the next sentence describe the 0.6.0 baseline run. Git SHA: none (no commits). Runtime checks ran against `apps/api/dev.mjs` restarted
 from the current repository on a **fresh** database created with Codex's seeding workflow
 (`PM_DEV_DIR=<scratch> PM_E2E_CREDENTIALS=<scratch>/credentials.json node apps/api/dev.mjs`), through the Vite proxy.
 
 ## Status summary
 
-| ID | Title | Severity | Status (2026-12-09, contract 0.10.0; resolution version per row) |
+| ID | Title | Severity | Status (2026-12-09, contract 0.11.0; resolution version per row) |
 |---|---|---|---|
 | HR-0001 | Task needs project context | High | RESOLVED (0.5.0), verified |
 | HR-0002 | MFA challenge/enrollment semantics | High | RESOLVED (docs); UI slice FE-S3-MFA in progress |
@@ -25,14 +25,14 @@ from the current repository on a **fresh** database created with Codex's seeding
 | HR-0011 | Dev Origin hard-coded | Low | **RESOLVED**: `dev.mjs` honours `ORIGIN` |
 | HR-0013 | `/me/work` omits review requests | High | RESOLVED (0.5.0), verified |
 | HR-0014 | Invited accounts are indistinguishable from deactivated ones in `User` | Low | **OPEN** (0.8.0) |
-| HR-0015 | No capability flag for transferring a marketing brand | Low | **OPEN** (0.9.0) |
+| HR-0015 | No capability flag for transferring a marketing brand | Low | **RESOLVED** (0.11.0, `Identity.canOverseeMarketing`) |
 
 Note (not a request): a Manager who is a project member but not its manager receives 404 on the project. This matches the
 spec §05 matrix ("Read project: Managed"), so the UI's member picker may list managers whose membership does not grant them access.
 
 ---
 
-Two requests are open as of contract 0.10.0 (neither addressed by it): **HR-0014** (Low), filed in the 0.8.0 sync check, and **HR-0015** (Low), filed in the 0.9.0 sync check below.
+One request is open as of contract 0.11.0: **HR-0014** (Low), filed in the 0.8.0 sync check. HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
 
 ## Resolved requests (kept for traceability)
 
@@ -80,6 +80,20 @@ For Codex (coordination, not API gaps):
 3. **Product name.** The owner's brand is **milenvia** (logo/icon supplied by the owner). The frontend title, favicon, wordmark and authenticator
    issuer (`otpauth` issuer) now use it. No "Workbench" string exists in `apps/api`, `infra`, `db` or the contract. If the backend
    ever emits a product name (emails, exports, `otpauth`), use `milenvia`.
+
+## Sync check: 2026-12-09, contract 0.11.0 (BE-MKT-03, marketing hierarchy, task changes, analytics)
+
+**Contract observed:** `openapi.yaml` 0.11.0, sha256 `b3d5f3fae5848c9e…`, 99 operations; generated types `a0a93140723492f0…`; migration 013.
+Before any change, `npm run typecheck` failed exactly as `docs/backend/status.md` lists (role, specialty and marketing status maps; tracker fixtures missing `creatorId`/`canDelete`); fixed.
+
+**BE-MKT-03 is done on the frontend** (evidence in [`status.md`](./status.md)): department Manager role and labels, Web Development, seven marketing statuses, `canOverseeMarketing` for the manager picker and transfer, `forTask` owner search, creator rights and confirmed deletion, and Analytics first in both sidebars with a status doughnut and per-person stacked bars. **Browser acceptance:** new `tests/e2e/analytics.spec.ts` (6 tests) follows the handoff scenario on a fresh isolated API; the full suite passes on the production build.
+
+**Resolved:** HR-0015 (brand transfer capability) via `Identity.canOverseeMarketing`.
+
+**Notes (not requests):**
+- The handoff says "Use `brand.canManage` for brand edits and task creation". The UI does exactly that; the *New brand* button still uses `Identity.canManageMarketing`, which the department Manager has.
+- Analytics carries no capability flag; the UI derives the personal wording ("Your work") from the role (junior, trainee, marketing contributor). The counts themselves are always server-scoped, so a wrong guess could only change a heading.
+- Status keys in `AnalyticsStatus.status` are a plain string in the contract. The UI maps the known software states and marketing statuses and shows any other value with its raw name, so totals still add up if a status is added later.
 
 ## Sync check: 2026-12-09, contract 0.10.0 (BE-PEOPLE-02, People by department)
 

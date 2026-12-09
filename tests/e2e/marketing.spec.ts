@@ -350,7 +350,7 @@ test('Contributor B: shared row only, a concurrent edit keeps the draft, a remov
   await context.close();
 });
 
-test('CEO transfers a brand: the new manager gains it, the previous manager loses it', async ({ browser }) => {
+test('CEO transfers a brand: the new manager gains it; the previous manager keeps only the rows they created', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await pageAs(browser, 'ceo');
   await page.goto('/marketing');

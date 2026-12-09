@@ -1,13 +1,13 @@
 # UI handoff: screens, operations, states, tokens and evidence
 
-Owner: Claude Code · Contract: `@pm/contracts` **0.10.0** (sha256 `68f811a4…`) · Updated 2026-12-09.
+Owner: Claude Code · Contract: `@pm/contracts` **0.11.0** (sha256 `b3d5f3fa…`) · Updated 2026-12-09.
 Status per requirement: [`status.md`](./status.md). Gaps: [`handoff-requests.md`](./handoff-requests.md). Code: `apps/web/src`.
 
 ## 1. Screen → operation map
 
 All calls go through `src/api/client.ts`, typed from `paths`. Hooks live in `src/api/{queries,tasks-extra,planning,account,live}.ts`
 and `src/auth/session.ts`; the marketing tracker's in `src/api/marketing.ts`. Writes send `expectedVersion` from the last server entity. Creates send one `Idempotency-Key` per draft.
-No screen shows a `BlockedState` in 0.10.0.
+No screen shows a `BlockedState` in 0.11.0.
 
 | Route / screen | Operations | Capability gating |
 |---|---|---|
@@ -16,8 +16,9 @@ No screen shows a `BlockedState` in 0.10.0.
 | `/mfa/recovery-codes` (public) | — (codes handed over in memory from enrollment) | Redirects to `/login` without codes |
 | Session, shell | `GET /auth/me`, `POST /auth/logout`, `GET /events` (SSE), `GET /notifications`, `POST /notifications/{n}/read`, `GET /tasks/{t}` (titles) | Admin nav only with `canManageUsers`. SSE, notifications, search and Ctrl+K only with `canAccessSoftware` (missing = true). Workspace switcher only with both `canAccessSoftware` and `canAccessMarketing` (CEO) |
 | Software routes (`/`, `/my-work`, `/projects/**`, `/tasks/:id`, `/planning`, `/reports`) | — (`RequireDepartment software`) | Without `canAccessSoftware`: redirect to `/marketing` |
-| `/marketing` Brand tracker | `GET /marketing/brands` (25/page, LoadMore), `GET /marketing/brands/{b}/tasks` (50/page per brand), `POST /marketing/brands` (`Idempotency-Key`; CEO adds `managerId` from `GET /marketing/people?purpose=manager`), `PATCH /marketing/brands/{b}` (`expectedVersion`, `name`; CEO also `managerId` = transfer), `POST /marketing/brands/{b}/tasks` (`Idempotency-Key`; `ownerIds` from `GET /marketing/people?purpose=owner`) | `canAccessMarketing` (else *Not available*); *New brand* with `canManageMarketing`; *Add task* / *Edit brand* with `MarketingBrand.canManage`; transfer with `canManageUsers` (proxy, HR-0015) |
-| Tracker row sheet `/marketing?task=` | `GET /marketing/tasks/{t}`, `PATCH /marketing/tasks/{t}` (`expectedVersion` + only edited fields; `ownerIds` replaces the list, max 25) | Planning fields with `MarketingTask.canManage`; progress, status, completion date, remarks, link with `canUpdateProgress` |
+| `/marketing` Brand tracker | `GET /marketing/brands` (25/page, LoadMore), `GET /marketing/brands/{b}/tasks` (50/page per brand), `POST /marketing/brands` (`Idempotency-Key`; department Manager and CEO add `managerId` from `GET /marketing/people?purpose=manager`), `PATCH /marketing/brands/{b}` (`expectedVersion`, `name`; `managerId` = transfer), `POST /marketing/brands/{b}/tasks` (`Idempotency-Key`; `ownerIds` from `GET /marketing/people?purpose=owner`) | `canAccessMarketing` (else *Not available*); *New brand* with `canManageMarketing`; *Add task* / *Edit brand* with `MarketingBrand.canManage`; manager picker and transfer with `Identity.canOverseeMarketing` (0.11.0) |
+| Tracker row sheet `/marketing?task=` | `GET /marketing/tasks/{t}`, `PATCH /marketing/tasks/{t}` (`expectedVersion` + only edited fields; `ownerIds` replaces the list, max 25; owner search `GET /marketing/people?purpose=owner&forTask={t}`), `DELETE /marketing/tasks/{t}` (`{expectedVersion}`, after a confirmation naming code and title) | Planning fields with `MarketingTask.canManage`; progress, status, completion date, remarks, link with `canUpdateProgress`; *Delete* with `canDelete` |
+| `/analytics`, `/marketing/analytics` | `GET /analytics/software`, `GET /marketing/analytics` (`limit=25`, `cursor`); first item of each workspace's sidebar | software / marketing access; the server scopes the counts by role |
 | `/` Home | `GET /dashboard`, `GET /dashboard/company` (CEO), `GET /me/work` (queue, overdue, next 7 days), `GET /me/reviews`, `GET /me/activity`, `GET /projects`, `GET …/reports/progress` | — |
 | `/my-work` | `GET /me/work` (`state`, `dueFrom`, `dueTo`, `sort`; URL-persisted), `GET /me/reviews`, `POST /tasks/{t}/transition` | `Task.canTransition`, `allowedStates` |
 | `/projects` | `GET /projects`, `POST /projects` (CEO may include `teamLeadId`, chosen from `GET /users`) | `canCreateProject`, `canManageUsers` |
@@ -48,6 +49,8 @@ No screen shows a `BlockedState` in 0.10.0.
 | 403 / 404 | "Not available" state with no data leakage. |
 | 409 | `STALE_VERSION`: "Changed by someone else". User text is kept and the entity refetched. Workflow and account conflicts use catalog copy. Staffing (0.8.0): `STAFFING_APPROVAL_REQUIRED` explains that someone was staffed elsewhere in the meantime and refetches candidates; `USE_LEAD_ASSIGNMENT` points to the Team Lead control; `REASSIGN_FIRST` on lead replacement is shown inline in the dialog. |
 | Optimistic writes | Transition, board move (per-column caches, insertion at `beforeId`), checklist check, watch and notification read update immediately, roll back from snapshots and reconcile with the committed entity. |
+| Analytics (0.11.0) | Loading skeletons; error with retry; *No tasks to chart yet* when `total` is 0; *No assigned work* when every task is unassigned; *More people* pages the bars while the overview keeps the newest totals; personal wording ("Your work") for juniors, trainees and contributors. A 403/404 uses the normal access states. |
+| Tracker delete (0.11.0) | Hidden without `canDelete` and while edits are unsaved; confirmation; 409 → "Changed by someone else", row reloaded, sheet stays open; 404 → "no longer available"; success → toast, sheet closes, brands/rows/analytics refresh. |
 | People by department (0.10.0) | Organization (CEOs) is a separate section; Software Development and Marketing are tabs, each its own paged list (25) with its own cursor; the open tab is in the URL. The department is shown read-only and never offered as an edit. A pre-0.10 producer without `domain` falls back to the role's domain. Errors: `DOMAIN_ROLE_MISMATCH` at the invite role, `INVALID_SPECIALTY` at the specialty, `DOMAIN_ROLE_LOCKED` as a permanent restriction. |
 | Department access (0.9.0) | A marketing-only account never sees software navigation, search, notifications or the dashboard, and no software request is made for it (no SSE). Opening a software URL redirects to `/marketing`; a software account opening `/marketing` gets *Not available*. |
 | Tracker values (0.9.0) | `null` renders as an empty cell (never "—" or "N/A"); `0` progress shows "0%"; status and priority chips have icon + text; Completed may sit at any progress with a blank completion date. Links render only for plain http(s) URLs, `target=_blank rel="noopener noreferrer"`, with "(opens in a new tab)". |
@@ -172,12 +175,14 @@ Verification: `responsive-a11y.spec.ts` ran axe on all 16 routes plus the drawer
   - The SVG line chart is focusable; ←/→ move a crosshair and a `role=status` tooltip.
   - Each column chart bar is a focusable labelled target.
   - Every chart has a "Show data table" view. A legend appears only for two or more series; one-series charts are named by their title.
+  - Analytics (0.11.0): the doughnut is one `role=img` whose name lists the total and every status count; its legend shows each count as text, and hovering a segment or legend entry swaps the centre readout. Each stacked bar row carries its breakdown as screen-reader text ("2 In Progress, 1 Done"); segments have hover tooltips.
+  - Status series colours (`--series-*` in `styles/index.css`), fixed lifecycle order. Software: Backlog neutral, To Do blue, In Progress orange, In Review violet, Done green, Cancelled magenta. Marketing: Planned blue, In Progress orange, In Review aqua, Blocked red, On Hold violet, Completed green, Cancelled magenta, No status neutral. `validate_palette.js` results: software passes every check in both modes (light worst adjacent CVD ΔE 18.1, dark 10.1); marketing passes in light (CVD 10.2) and in dark sits at CVD 7.8 for Blocked/In Review, the legal floor band, covered by the 2px gaps, the legend with counts and the table. Light orange, aqua and magenta are below 3:1 on white, so counts are always visible as text. The two workspaces colour In Review differently because aqua next to green (software review → done) fails the dark-mode check.
 - **Forms:** labels, hints and errors are wired through `Field`. The OTP field uses `autocomplete="one-time-code"`; passwords use `new-password` / `current-password`.
 - **Not yet run:** manual NVDA/VoiceOver passes, 200%/400% zoom review, Windows High Contrast (Phase 4).
 
 ## 5. Responsive evidence
 
-Playwright runs a fresh context per width (320/390/768/1024/1440/1920) over 16 routes, including every new view. It asserts no page-level
+Playwright runs a fresh context per width (320/390/768/1024/1440/1920) over 18 routes, including every new view and both analytics views. It asserts no page-level
 horizontal overflow and the navigation pattern for each width.
 
 **Scroll containment:** every horizontal scroll region (board, timeline, workflow matrix, tables, project tabs) is

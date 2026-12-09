@@ -84,7 +84,7 @@ for (const width of WIDTHS) {
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [390, 1440]) {
     test(`axe WCAG 2.2 AA — ${theme} theme at ${width}px`, async ({ page }) => {
-      test.setTimeout(60_000); // 16 routes + the task sheet (analytics routes added in 0.11.0)
+      test.setTimeout(60_000); // 18 routes + the task sheet (two analytics routes added in 0.11.0)
       await page.addInitScript((t) => localStorage.setItem('pm.ui-preferences.v1', JSON.stringify({ theme: t, density: 'comfortable' })), theme);
       // The server's saved preference ('system' for seeded accounts) replaces the local one after sign-in, so the
       // OS scheme is emulated too, and the resolved theme is asserted: a silent fallback to light must fail.
