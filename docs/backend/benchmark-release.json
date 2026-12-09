@@ -1,0 +1,66 @@
+{
+  "runtime": "v26.13.0",
+  "sqlite": "3.54.0",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "logicalCpus": 16,
+  "ramGiB": 31,
+  "accounts": 100,
+  "projects": 100,
+  "tasks": 100000,
+  "comments": 300000,
+  "sessions": 50,
+  "durationSeconds": 900,
+  "warmupSeconds": 5,
+  "thinkMs": 100,
+  "readCount": 305601,
+  "writeCount": 76400,
+  "readMs": {
+    "p50": 9.863,
+    "p95": 47.103,
+    "p99": 74.111
+  },
+  "writeMs": {
+    "p50": 12.863,
+    "p95": 52.639,
+    "p99": 80.127
+  },
+  "loginMs": {
+    "p50": 79.359,
+    "p95": 94.911,
+    "p99": 174.719
+  },
+  "loginRateLimits": 1,
+  "reportMs": {
+    "p50": 3.073,
+    "p95": 5.183,
+    "p99": 15.207
+  },
+  "uploadMs": {
+    "p50": 4.031,
+    "p95": 6.959,
+    "p99": 9.879
+  },
+  "dashboardMs": {
+    "p50": 2.009,
+    "p95": 2.561,
+    "p99": 3.129
+  },
+  "errors": {},
+  "eventLoopP99Ms": 24.625151,
+  "worker": {
+    "queueP95Ms": 43.103,
+    "serviceP95Ms": 3.271,
+    "peakPending": 50
+  },
+  "rssMiB": 225,
+  "integrity": "ok",
+  "queryPlan": [
+    {
+      "id": 4,
+      "parent": 0,
+      "notused": 88,
+      "detail": "SEARCH tasks USING COVERING INDEX tasks_project (project_id=? AND id>?)"
+    }
+  ]
+}

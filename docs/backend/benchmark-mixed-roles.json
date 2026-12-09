@@ -1,0 +1,101 @@
+{
+  "queryPlans": {
+    "board": [
+      "SEARCH task_positions USING COVERING INDEX positions_board (project_id=? AND status_id=?)"
+    ],
+    "assigned": [
+      "SEARCH tasks USING COVERING INDEX tasks_assignee (assignee_id=? AND id>?)"
+    ],
+    "comments": [
+      "SEARCH comments USING COVERING INDEX sqlite_autoindex_comments_2 (task_id=? AND id>?)"
+    ],
+    "search": [
+      "SCAN f VIRTUAL TABLE INDEX 0:M1",
+      "SEARCH t USING INTEGER PRIMARY KEY (rowid=?)"
+    ]
+  },
+  "sessionRoles": {
+    "manager": 10,
+    "senior": 10,
+    "junior": 19,
+    "trainee": 10,
+    "ceo": 1
+  },
+  "contractHash": "80d63a58677cecc85f2506a9018eb415903813ad2a760b9cdd7affcf328e5f2c",
+  "migrations": [
+    "001-core.sql",
+    "002-planning.sql",
+    "003-history-ids.sql",
+    "004-workflow-storage.sql",
+    "005-export-visibility.sql",
+    "006-domain-details.sql",
+    "007-enrollment.sql",
+    "008-active-invariants.sql",
+    "009-export-scope.sql"
+  ],
+  "databaseMiB": 96,
+  "runtime": "v26.13.0",
+  "sqlite": "3.54.0",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "logicalCpus": 16,
+  "ramGiB": 31,
+  "accounts": 100,
+  "projects": 100,
+  "tasks": 100000,
+  "comments": 300000,
+  "sessions": 50,
+  "durationSeconds": 300,
+  "warmupSeconds": 5,
+  "thinkMs": 100,
+  "readCount": 107240,
+  "writeCount": 26802,
+  "readMs": {
+    "p50": 8.735,
+    "p95": 22.111,
+    "p99": 31.423
+  },
+  "writeMs": {
+    "p50": 9.559,
+    "p95": 25.535,
+    "p99": 33.663
+  },
+  "loginMs": {
+    "p50": 25.647,
+    "p95": 29.407,
+    "p99": 56.927
+  },
+  "loginRateLimits": 1,
+  "reportMs": {
+    "p50": 2.291,
+    "p95": 3.899,
+    "p99": 14.471
+  },
+  "uploadMs": {
+    "p50": 4.579,
+    "p95": 7.859,
+    "p99": 9.095
+  },
+  "dashboardMs": {
+    "p50": 30.559,
+    "p95": 33.919,
+    "p99": 136.319
+  },
+  "errors": {},
+  "eventLoopP99Ms": 24.444927,
+  "worker": {
+    "queueP95Ms": 19.823,
+    "serviceP95Ms": 3.823,
+    "peakPending": 50
+  },
+  "rssMiB": 219,
+  "integrity": "ok",
+  "queryPlan": [
+    {
+      "id": 4,
+      "parent": 0,
+      "notused": 88,
+      "detail": "SEARCH tasks USING COVERING INDEX tasks_project (project_id=? AND id>?)"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+ALTER TABLE audit_logs ADD COLUMN public_id TEXT;
+UPDATE audit_logs SET public_id=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)));
+CREATE UNIQUE INDEX audit_logs_public ON audit_logs(public_id);
+CREATE TRIGGER audit_logs_identity AFTER INSERT ON audit_logs BEGIN UPDATE audit_logs SET public_id=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE id=new.id; END;
+ALTER TABLE notifications ADD COLUMN public_id TEXT;
+UPDATE notifications SET public_id=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)));
+CREATE UNIQUE INDEX notifications_public ON notifications(public_id);
+CREATE TRIGGER notifications_identity AFTER INSERT ON notifications BEGIN UPDATE notifications SET public_id=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE id=new.id; END;
+ALTER TABLE task_events ADD COLUMN public_id TEXT;
+UPDATE task_events SET public_id=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)));
+CREATE UNIQUE INDEX task_events_public ON task_events(public_id);
+CREATE TRIGGER task_events_identity AFTER INSERT ON task_events BEGIN UPDATE task_events SET public_id=lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-a'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))) WHERE id=new.id; END;

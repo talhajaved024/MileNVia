@@ -1,0 +1,7 @@
+services:
+  api:
+    environment:
+      ORIGIN: https://localhost:${SMOKE_PORT:-9443}
+  edge:
+    ports: !override
+      - "127.0.0.1:${SMOKE_PORT:-9443}:443"

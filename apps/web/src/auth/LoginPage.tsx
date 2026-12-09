@@ -1,0 +1,130 @@
+import { AlertCircle } from 'lucide-react';
+import { type FormEvent, useRef, useState } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
+import { describeError, isApiError } from '@/api/errors';
+import { Button } from '@/design-system/button';
+import { Field, Input } from '@/design-system/field';
+import { Spinner } from '@/design-system/spinner';
+import { APP_SLOGAN, Logo } from '@/layout/Logo';
+import { AuthBackdrop } from './AuthBackdrop';
+import { useGlassTilt } from './glass';
+import { useLogin, useSession } from './session';
+
+/** Only same-app relative paths are accepted as post-login destinations (no open redirects). */
+export function safeNext(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/';
+  return raw;
+}
+
+export function LoginPage() {
+  const session = useSession();
+  const login = useLogin();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  // Second step after a correct password for an MFA-enrolled account (401 MFA_REQUIRED).
+  const [challenge, setChallenge] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; otp?: string }>({});
+  const { cardRef, stageProps } = useGlassTilt();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const redeemed = params.get('redeemed') === '1';
+  const passwordChanged = params.get('notice') === 'password-changed';
+
+  if (session.data) return <Navigate to={next} replace />;
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const errors: typeof fieldErrors = {};
+    if (challenge) {
+      if (!otp.trim()) errors.otp = 'Enter the code from your authenticator app or a recovery code.';
+    } else {
+      if (!email.trim()) errors.email = 'Enter your email address.';
+      if (!password) errors.password = 'Enter your password.';
+    }
+    setFieldErrors(errors);
+    if (errors.email || errors.password) {
+      emailRef.current?.focus();
+      return;
+    }
+    if (errors.otp) return;
+    login.mutate(
+      { email: email.trim(), password, ...(challenge ? { otp: otp.replace(/\s+/g, '') } : {}) },
+      {
+        onSuccess: () => navigate(next, { replace: true }),
+        onError: (err) => {
+          if (isApiError(err) && err.code === 'MFA_REQUIRED') {
+            if (challenge) setFieldErrors({ otp: 'That code was not accepted. Try again or use a recovery code.' });
+            setChallenge(true);
+            setOtp('');
+          }
+        },
+      },
+    );
+  };
+
+  // Generic failure copy: never reveal whether the account exists (spec §11).
+  const error = login.error;
+  const errorMessage = !error || (isApiError(error) && error.code === 'MFA_REQUIRED')
+    ? null
+    : isApiError(error, 'unauthenticated') || isApiError(error, 'validation')
+      ? 'The email or password is incorrect.'
+      : describeError(error).message;
+
+  return (
+    <div
+      {...stageProps}
+      className="auth-stage flex min-h-dvh flex-col items-center justify-center px-4 py-10"
+    >
+      <AuthBackdrop />
+      <div className="w-full max-w-[400px]">
+        <div className="glass-logo mb-8 flex flex-col items-center gap-2.5">
+          <Logo size="lg" tone="light" />
+          <p className="auth-slogan">{APP_SLOGAN}</p>
+        </div>
+        <div ref={cardRef} className="glass-card p-7 sm:p-9">
+          <h1 className="text-2xl font-semibold tracking-[-0.01em]">{challenge ? 'Two-factor verification' : 'Sign in'}</h1>
+          <p className="mt-1 text-base text-muted">{challenge ? 'Enter the 6-digit code from your authenticator app, or one of your recovery codes.' : 'Use the account your administrator invited.'}</p>
+          {redeemed && !challenge ? <p role="status" className="mt-4 rounded-md bg-success-soft px-3 py-2.5 text-sm">Your password is set. Sign in to continue.</p> : null}
+          {passwordChanged && !challenge ? <p role="status" className="mt-4 rounded-md bg-success-soft px-3 py-2.5 text-sm">Your password was changed and you were signed out on every device. Sign in with your new password.</p> : null}
+          {session.isPending ? (
+            <div className="mt-6 flex justify-center text-muted"><Spinner label="Checking session" /></div>
+          ) : (
+            <form className="mt-6 flex flex-col gap-4" onSubmit={onSubmit} noValidate>
+              {errorMessage ? (
+                <div role="alert" className="flex items-start gap-2 rounded-md bg-danger-soft px-3 py-2.5 text-sm text-danger">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>{errorMessage}</span>
+                </div>
+              ) : null}
+              {challenge ? (
+                <>
+                  <Field label="Verification code" error={fieldErrors.otp}>
+                    {(p) => <Input {...p} name="otp" autoComplete="one-time-code" inputMode="text" maxLength={80} value={otp} onChange={(e) => setOtp(e.target.value)} autoFocus className="font-mono tracking-widest" />}
+                  </Field>
+                  <Button type="submit" variant="primary" className="glass-button mt-2 w-full" loading={login.isPending}>{login.isPending ? 'Verifying…' : 'Verify and sign in'}</Button>
+                  <Button type="button" variant="ghost" className="w-full" onClick={() => { setChallenge(false); setPassword(''); setOtp(''); setFieldErrors({}); login.reset(); }}>Use a different account</Button>
+                </>
+              ) : (
+                <>
+                  <Field label="Email" error={fieldErrors.email}>
+                    {(p) => <Input ref={emailRef} {...p} type="email" name="email" autoComplete="username" inputMode="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />}
+                  </Field>
+                  <Field label="Password" error={fieldErrors.password}>
+                    {(p) => <Input {...p} type="password" name="password" autoComplete="current-password" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />}
+                  </Field>
+                  <Button type="submit" variant="primary" className="glass-button mt-2 w-full" loading={login.isPending}>
+                    {login.isPending ? 'Signing in…' : 'Sign in'}
+                  </Button>
+                </>
+              )}
+            </form>
+          )}
+          <p className="mt-6 border-t border-border pt-4 text-center text-xs text-muted">No public registration. Ask your CEO for an invitation.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

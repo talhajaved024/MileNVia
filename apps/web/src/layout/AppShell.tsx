@@ -1,0 +1,100 @@
+import { Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Outlet } from 'react-router';
+import { useLiveUpdates } from '@/api/live';
+import { usePreferences } from '@/app/preferences';
+import { useAccess } from '@/auth/access';
+import { useSession } from '@/auth/session';
+import { Kbd } from '@/design-system/kbd';
+import { Sheet } from '@/design-system/sheet';
+import { MQ, useMediaQuery } from '@/lib/use-media-query';
+import { Breadcrumbs } from './Breadcrumbs';
+import { CommandPalette } from './CommandPalette';
+import { Logo } from './Logo';
+import { MobileNav } from './MobileNav';
+import { NotificationsMenu } from './NotificationsMenu';
+import { NavList, Sidebar, WorkspaceSwitcher } from './Sidebar';
+import { UserMenu } from './UserMenu';
+
+/** Apply the account's theme/density when the identity's preferences change (sign-in, update elsewhere). */
+function useAdoptServerPreferences() {
+  const { data } = useSession();
+  const { update } = usePreferences();
+  const server = data?.preferences;
+  useEffect(() => {
+    if (server) update({ theme: server.theme, density: server.density });
+  }, [server, update]);
+}
+
+export function AppShell() {
+  const { sidebarCollapsed, update } = usePreferences();
+  const isLaptop = useMediaQuery(MQ.laptop);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // Contract 0.9.0: dashboard, search, notification and SSE requests are software-department features.
+  const { software } = useAccess();
+  // One authenticated SSE stream per session: resync → refetch visible queries; task.changed → invalidate that task's views.
+  useLiveUpdates(software);
+  useAdoptServerPreferences();
+
+  useEffect(() => {
+    if (!software) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [software]);
+
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+  return (
+    <div className="relative isolate flex min-h-dvh">
+      <div className="app-ambient" aria-hidden="true" />
+      <div className="brand-hairline pointer-events-none fixed inset-x-0 top-0 z-40 h-[2px]" aria-hidden="true" />
+      <a href="#main" className="sr-only z-[70] rounded-md bg-accent px-3 py-2 text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
+        Skip to content
+      </a>
+      <Sidebar collapsed={isLaptop ? sidebarCollapsed : true} canToggle={isLaptop} onToggle={() => update({ sidebarCollapsed: !sidebarCollapsed })} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface/95 px-3 backdrop-blur-sm md:px-5">
+          <span className="md:hidden">
+            <Logo withText={false} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <Breadcrumbs />
+          </div>
+          {software ? (
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="hidden h-8 w-64 items-center gap-2 rounded-md border border-border bg-canvas px-2.5 text-base text-muted transition-colors transition-base hover:border-border-strong md:flex"
+            aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
+          >
+            <Search className="size-4" aria-hidden="true" />
+            <span className="flex-1 text-left">Search…</span>
+            <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+            <Kbd>K</Kbd>
+          </button>
+          ) : null}
+          {software ? <NotificationsMenu /> : null}
+          <UserMenu />
+        </header>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-16 focus:outline-none md:pb-0">
+          <Outlet />
+        </main>
+      </div>
+      <MobileNav onOpenMenu={() => setMobileMenuOpen(true)} onOpenSearch={() => setPaletteOpen(true)} />
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen} title="Menu" side="left">
+        <WorkspaceSwitcher onNavigate={() => setMobileMenuOpen(false)} />
+        <nav aria-label="All destinations" className="p-2">
+          <NavList onNavigate={() => setMobileMenuOpen(false)} />
+        </nav>
+      </Sheet>
+      {software && paletteOpen ? <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} /> : null}
+    </div>
+  );
+}

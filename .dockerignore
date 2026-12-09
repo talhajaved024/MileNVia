@@ -1,0 +1,9 @@
+.git
+.npm-cache
+.local
+.env
+**/node_modules
+**/dist
+**/*.sqlite*
+**/test-results
+**/playwright-report

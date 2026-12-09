@@ -1,0 +1,94 @@
+{
+  "queryPlans": {
+    "board": [
+      "SEARCH task_positions USING COVERING INDEX positions_board (project_id=? AND status_id=?)"
+    ],
+    "assigned": [
+      "SEARCH tasks USING COVERING INDEX tasks_assignee (assignee_id=? AND id>?)"
+    ],
+    "comments": [
+      "SEARCH comments USING COVERING INDEX sqlite_autoindex_comments_2 (task_id=? AND id>?)"
+    ],
+    "search": [
+      "SCAN f VIRTUAL TABLE INDEX 0:M1",
+      "SEARCH t USING INTEGER PRIMARY KEY (rowid=?)"
+    ]
+  },
+  "contractHash": "80d63a58677cecc85f2506a9018eb415903813ad2a760b9cdd7affcf328e5f2c",
+  "migrations": [
+    "001-core.sql",
+    "002-planning.sql",
+    "003-history-ids.sql",
+    "004-workflow-storage.sql",
+    "005-export-visibility.sql",
+    "006-domain-details.sql",
+    "007-enrollment.sql",
+    "008-active-invariants.sql",
+    "009-export-scope.sql"
+  ],
+  "databaseMiB": 116,
+  "runtime": "v26.13.0",
+  "sqlite": "3.54.0",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "logicalCpus": 16,
+  "ramGiB": 31,
+  "accounts": 100,
+  "projects": 100,
+  "tasks": 100000,
+  "comments": 300000,
+  "sessions": 50,
+  "durationSeconds": 900,
+  "warmupSeconds": 5,
+  "thinkMs": 100,
+  "readCount": 318595,
+  "writeCount": 79650,
+  "readMs": {
+    "p50": 8.271,
+    "p95": 25.759,
+    "p99": 55.007
+  },
+  "writeMs": {
+    "p50": 9.591,
+    "p95": 28.719,
+    "p99": 57.727
+  },
+  "loginMs": {
+    "p50": 25.519,
+    "p95": 28.911,
+    "p99": 57.119
+  },
+  "loginRateLimits": 1,
+  "reportMs": {
+    "p50": 2.681,
+    "p95": 3.381,
+    "p99": 14.655
+  },
+  "uploadMs": {
+    "p50": 3.469,
+    "p95": 5.731,
+    "p99": 9.463
+  },
+  "dashboardMs": {
+    "p50": 1.812,
+    "p95": 2.685,
+    "p99": 3.141
+  },
+  "errors": {},
+  "eventLoopP99Ms": 23.248895,
+  "worker": {
+    "queueP95Ms": 23.327,
+    "serviceP95Ms": 2.309,
+    "peakPending": 50
+  },
+  "rssMiB": 235,
+  "integrity": "ok",
+  "queryPlan": [
+    {
+      "id": 4,
+      "parent": 0,
+      "notused": 88,
+      "detail": "SEARCH tasks USING COVERING INDEX tasks_project (project_id=? AND id>?)"
+    }
+  ]
+}

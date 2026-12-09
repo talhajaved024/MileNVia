@@ -1,0 +1,15 @@
+{
+  "name": "@pm/api",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fastify": "5.12.8",
+    "busboy": "1.6.0"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "@types/node": "26.6.11"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "runtime": "v26.13.0",
+  "sqlite": "3.54.0",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "logicalCpus": 16,
+  "ramGiB": 31,
+  "accounts": 100,
+  "projects": 100,
+  "tasks": 100000,
+  "comments": 300000,
+  "sessions": 50,
+  "durationSeconds": 900,
+  "warmupSeconds": 5,
+  "thinkMs": 100,
+  "readCount": 311604,
+  "writeCount": 77902,
+  "readMs": {
+    "p50": 8.391,
+    "p95": 42.015,
+    "p99": 70.271
+  },
+  "writeMs": {
+    "p50": 10.983,
+    "p95": 52.095,
+    "p99": 74.943
+  },
+  "loginMs": {
+    "p50": 27.231,
+    "p95": 30.735,
+    "p99": 55.167
+  },
+  "errors": {},
+  "eventLoopP99Ms": 24.641535,
+  "worker": {
+    "queueP95Ms": 38.111,
+    "serviceP95Ms": 2.885,
+    "peakPending": 50
+  },
+  "rssMiB": 234,
+  "integrity": "ok",
+  "queryPlan": [
+    {
+      "id": 4,
+      "parent": 0,
+      "notused": 89,
+      "detail": "SEARCH tasks USING COVERING INDEX tasks_project (project_id=? AND id>?)"
+    }
+  ]
+}

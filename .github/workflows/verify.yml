@@ -1,0 +1,42 @@
+name: Verify workspace
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+          cache: npm
+      - run: npm ci
+      - run: npm run contracts:check
+      - run: npm run lint
+      - run: node scripts/release-inputs.mjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run lint --workspace @pm/web
+      - run: npm run typecheck --workspace @pm/web
+      - run: npm test --workspace @pm/web
+      - run: npm run build --workspace @pm/web
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:browser
+        env:
+          PM_E2E_BROWSER: chromium
+      - run: npm audit --omit=dev --audit-level=high
+      - run: docker compose config --quiet
+        env:
+          DOMAIN: pm.example.invalid
+          SESSION_SECRET: ci-config-validation-only
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+      - run: node scripts/compose-smoke.mjs

@@ -1,0 +1,24 @@
+
+> project-management@0.6.0 test:browser
+> node scripts/browser-integration.mjs
+
+
+Running 32 tests using 1 worker
+
+node:internal/child_process:486
+    throw new ErrnoException(err, 'spawn');
+          ^
+
+Error: spawn EPERM
+    at ChildProcess.spawn (node:internal/child_process:486:11)
+    at spawn (node:child_process:860:9)
+    at Object.fork (node:child_process:177:10)
+    at WorkerHost.startRunner (E:\Project_Management\node_modules\playwright\lib\runner\index.js:1998:49)
+    at WorkerHost.start (E:\Project_Management\node_modules\playwright\lib\runner\index.js:5757:23)
+    at Dispatcher._runJobInWorker (E:\Project_Management\node_modules\playwright\lib\runner\index.js:5884:20) {
+  errno: -4048,
+  code: 'EPERM',
+  syscall: 'spawn'
+}
+
+Node.js v26.13.0

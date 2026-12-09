@@ -1,0 +1,333 @@
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+/* Theme switching is attribute-driven so the user's preference (not only the OS) wins. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Design tokens (spec §02). Raw values live in CSS variables; Tailwind utilities map onto them,
+ * so components never hard-code colors. Contrast pairs are guarded by src/styles/tokens.test.ts.
+ *
+ * mile&via brand: neutrals carry a faint plum tint (the wordmark's ink), the accent is the mark's
+ * magenta-plum, and the mark's full gradient (amber → magenta → violet) is reserved for small
+ * signature details (hairline, active-nav bar, sidebar motif) so the working UI stays calm.
+ */
+:root {
+  color-scheme: light;
+  --canvas: #f8f6fa;
+  --surface: #ffffff;
+  --surface-2: #f4f0f7;
+  --surface-3: #ebe5f0;
+  --ink: #1f1329;
+  --muted: #5f5470;
+  --border: #ebe5f0;
+  --border-strong: #d8cde2;
+  /* Form-control boundary: >= 3:1 on surface/surface-2/canvas (WCAG 1.4.11). Dividers keep --border. */
+  --control-border: #857892;
+  --accent: #a3166e;
+  --accent-hover: #87105a;
+  --accent-ink: #ffffff;
+  --accent-soft: #fbedf5;
+  --accent-soft-ink: #7d1054;
+  --focus: #a3166e;
+
+  /* The mark's gradient, for signature details only (never behind text). */
+  --brand-gradient: linear-gradient(90deg, #ff9f2e 0%, #ff5a3c 28%, #e0218a 62%, #8e1bb3 100%);
+  --brand-glow-1: rgb(255 122 72 / 0.07);
+  --brand-glow-2: rgb(224 33 138 / 0.055);
+  --brand-glow-3: rgb(142 27 179 / 0.04);
+
+  --success: #15803d;
+  --success-soft: #ecfdf3;
+  --warning: #a16207;
+  --warning-soft: #fef9e7;
+  --danger: #c0262d;
+  --danger-soft: #fef2f2;
+  --info: #0369a1;
+  --info-soft: #eff8ff;
+
+  --overlay: rgb(24 10 32 / 0.42);
+  --shadow-color: 285 35% 12%;
+
+  /*
+   * Chart series (dataviz reference ramps, validated with validate_palette.js against this surface; see
+   * docs/frontend/ui-handoff.md). Hues are assigned to statuses in a fixed order and never cycled. --series-none is
+   * the neutral for "no status"/backlog (3.7:1 on surface). Light orange, aqua and magenta sit below 3:1, so every
+   * chart carries visible counts in its legend and a data table.
+   */
+  --series-blue: #257de0;
+  --series-orange: #f47230;
+  --series-aqua: #00b894;
+  --series-red: #ec4647;
+  --series-violet: #6a4ce2;
+  --series-green: #008a17;
+  --series-magenta: #ee7fac;
+  --series-none: #8a8096;
+
+  /* density */
+  --row-h: 40px;
+  --control-h: 36px;
+  --pad-cell: 12px;
+
+  /* motion */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 240ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #120b17;
+  --surface: #1a1121;
+  --surface-2: #22172b;
+  --surface-3: #2c1f36;
+  --ink: #f2ecf6;
+  --muted: #b6a8c2;
+  --border: #33243d;
+  --border-strong: #47364f;
+  --control-border: #7d6c8a;
+  --accent: #f39bcb;
+  --accent-hover: #f8bcdc;
+  --accent-ink: #1d0a17;
+  --accent-soft: #3a1532;
+  --accent-soft-ink: #f9c8e2;
+  --focus: #f39bcb;
+
+  --brand-glow-1: rgb(255 122 72 / 0.08);
+  --brand-glow-2: rgb(224 33 138 / 0.09);
+  --brand-glow-3: rgb(142 27 179 / 0.1);
+
+  --success: #4ade80;
+  --success-soft: #13291d;
+  --warning: #fbbf24;
+  --warning-soft: #2e2510;
+  --danger: #f87171;
+  --danger-soft: #331718;
+  --info: #7dd3fc;
+  --info-soft: #102636;
+
+  --overlay: rgb(6 2 10 / 0.62);
+  --shadow-color: 285 45% 2%;
+
+  /* Dark steps of the same hues, selected for the dark surface (all >= 3:1). */
+  --series-blue: #338ced;
+  --series-orange: #e76624;
+  --series-aqua: #00a888;
+  --series-red: #eb6263;
+  --series-violet: #9887ef;
+  --series-green: #0aac23;
+  --series-magenta: #e24d8b;
+  --series-none: #857892;
+}
+
+[data-density='compact'] {
+  --row-h: 32px;
+  --control-h: 32px;
+  --pad-cell: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 28px;
+  --text-3xl--line-height: 36px;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-control: var(--control-border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-ink: var(--accent-soft-ink);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-overlay: var(--overlay);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  --shadow-sm: 0 1px 2px hsl(var(--shadow-color) / 0.06);
+  --shadow-md: 0 4px 12px -2px hsl(var(--shadow-color) / 0.1), 0 1px 3px hsl(var(--shadow-color) / 0.06);
+  --shadow-lg: 0 16px 40px -8px hsl(var(--shadow-color) / 0.22), 0 2px 6px hsl(var(--shadow-color) / 0.08);
+
+  --spacing-row: var(--row-h);
+  --spacing-control: var(--control-h);
+  --spacing-cell: var(--pad-cell);
+
+  --animate-fade-in: fade-in var(--dur-base) var(--ease-out);
+  --animate-scale-in: scale-in var(--dur-base) var(--ease-out);
+  --animate-slide-in-right: slide-in-right var(--dur-slow) var(--ease-out);
+  --animate-slide-in-up: slide-in-up var(--dur-slow) var(--ease-out);
+  --animate-slide-in-left: slide-in-left var(--dur-slow) var(--ease-out);
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.97) translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-in-right {
+    from { opacity: 0.4; transform: translateX(24px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-in-left {
+    from { opacity: 0.4; transform: translateX(-24px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-in-up {
+    from { opacity: 0.4; transform: translateY(24px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 87.5%; /* 14px at the browser default, but honours a larger user font-size setting */
+    line-height: 20px;
+    background: var(--canvas);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  body {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--accent-soft-ink);
+  }
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/*
+ * Brand signature details for the signed-in app. Decorative only (aria-hidden at the call sites),
+ * never behind body text, and kept faint so the working UI stays calm.
+ */
+@layer components {
+  /* Fixed ambient light: three faint glows in the mark's colours behind the canvas. */
+  .app-ambient {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(60vw 50vh at 8% -10%, var(--brand-glow-1), transparent 70%),
+      radial-gradient(55vw 45vh at 100% 0%, var(--brand-glow-2), transparent 70%),
+      radial-gradient(60vw 55vh at 70% 110%, var(--brand-glow-3), transparent 70%);
+  }
+  /* 2px gradient hairline along the top edge of the app. */
+  .brand-hairline {
+    background: var(--brand-gradient);
+  }
+  /* Active navigation: soft accent fill plus a short gradient bar on the leading edge. */
+  .nav-active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 3px;
+    height: 18px;
+    border-radius: 0 3px 3px 0;
+    transform: translateY(-50%);
+    background: linear-gradient(180deg, #ff7a3c, #e0218a 55%, #8e1bb3);
+  }
+  .nav-active-top::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 28px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    transform: translateX(-50%);
+    background: var(--brand-gradient);
+  }
+}
+
+@media (forced-colors: active) {
+  .app-ambient,
+  .brand-hairline {
+    display: none;
+  }
+  .nav-active::before,
+  .nav-active-top::before {
+    background: Highlight;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .transition-base {
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  /* 44px hit area on coarse pointers without inflating the visual size (spec §03). */
+  .touch-target {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .touch-target::after {
+      content: '';
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}

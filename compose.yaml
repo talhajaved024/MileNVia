@@ -1,0 +1,58 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+    init: true
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    environment:
+      NODE_ENV: production
+      DB_FILE: /data/db/pm.sqlite
+      UPLOADS_DIR: /data/uploads
+      RESULTS_DIR: /data/results
+      BACKUPS_DIR: /backups
+      HOST: 0.0.0.0
+      PORT: 3001
+      TRUSTED_PROXY: 172.29.64.10
+      ORIGIN: https://${DOMAIN:?Set DOMAIN}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+    volumes: [database:/data/db, uploads:/data/uploads, results:/data/results, backups:/backups]
+    networks: [private]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+  edge:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    ports: ["80:80","443:443"]
+    volumes: [tls:/data, caddy_config:/config]
+    networks:
+      ingress: {}
+      private:
+        ipv4_address: 172.29.64.10
+networks:
+  ingress: {}
+  private:
+    internal: true
+    ipam:
+      config: [{subnet: 172.29.64.0/24}]
+volumes:
+  database: {}
+  uploads: {}
+  results: {}
+  backups: {}
+  tls: {}
+  caddy_config: {}

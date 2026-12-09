@@ -1,0 +1,180 @@
+# Frontend status and evidence
+
+Owner: Claude Code · Updated 2026-12-09 · Contract `@pm/contracts` **0.10.0** (sha256 `68f811a4…`) · Git SHA: none
+(no commits). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
+passes while the rest is not built yet.
+
+> This is frontend evidence only. It does not establish product or deployment readiness. The spec §14 combined release
+> gate requires both owners' evidence and human approval.
+
+## Sync check (CLAUDE.md, session start)
+
+| Item | Observed | Recorded in `handoff-requests.md` | Result |
+|---|---|---|---|
+| `packages/contracts/openapi.yaml` | **0.10.0**, sha256 `68f811a426de52ee…`, 96 operations (generated types `77f890bd666df925…`); adds the immutable `domain` on `User`/`Identity`, `GET /users?domain=`, `domain` on invite, four marketing specialties; migration 012 | 0.10.0, `68f811a426de52ee…` | Before any change, `npm run typecheck` reported the 3 errors Codex predicted (specialty list, specialty labels, test identity); fixed (below) |
+| `docs/backend/status.md` | Updated 2026-12-09 for 0.10.0; lists the web typecheck as FAIL (Claude-owned) and the People browser verification as NOT RUN | — | Both now done on the frontend (below) |
+| `docs/backend/api-handoff.md` | 0.10.0: **BE-PEOPLE-02** department-specific People management (earlier: BE-MKT-01, BE-NOTIF-01) | Implemented | In sync |
+| Open handoff requests | HR-0014 (Low), **HR-0015** (Low, new) | HR-0014, HR-0015 | See `handoff-requests.md` |
+
+## Environment of the recorded run
+
+| Item | Value |
+|---|---|
+| OS / browser | Windows 11 Home (10.0.26300); Playwright driving installed Google Chrome (`channel: 'chrome'`) |
+| Node | 26.13.0 |
+| API | `node apps/api/dev.mjs` from the current repo on a **fresh** database (`PM_DEV_DIR` and `PM_E2E_CREDENTIALS` in a scratch directory outside the repo), `PORT=3101`, `ORIGIN=http://localhost:5175` |
+| Frontend | Production build served by `vite preview` on `http://localhost:5175`, proxy `/api` → `127.0.0.1:3101` (`PM_API_TARGET`) |
+| Credentials | Seeded by Codex's `dev.mjs` into a JSON file **outside the repo**, passed via `PM_E2E_CREDENTIALS` |
+
+## Quality gates (commands run from `apps/web`)
+
+| Gate | Command | Result | Status |
+|---|---|---|---|
+| Strict typecheck (app, configs, E2E) | `npm run typecheck` | 0 errors | PASS |
+| Lint, zero warnings | `npm run lint` | 0 problems | PASS |
+| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker, People by department) | `npm test` | 13 files, **119 tests passed** | PASS |
+| Production build | `npm run build` | built; dev gallery absent from `dist` | PASS |
+| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **184.1 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.1 KB; AdminPage 6.0 KB) | PASS |
+| Browser E2E: **production build** against the real **0.10.0** API (fresh isolated DB seeded with all eight roles, API :3101, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | **52 passed / 0 failed** (4.7 min): auth 4, features 9, marketing 8, people 4, responsive+a11y 14, staffing 6, workflow 7. Dark-theme checks render dark (bug 12) | PASS |
+| Browser E2E on the Vite dev server (:5173 → :3001) | `npm run e2e` | Not re-run: the shared :3001 API predates 0.9.0 and its seeded CEO login is rejected (401), so the isolated stack above was used instead | NOT RUN |
+| Field metrics (LCP/INP/CLS p75) | — | Not measured | NOT RUN |
+| Manual screen reader (NVDA/VoiceOver), 200 % zoom | — | — | NOT RUN |
+| Production build served by the API / reverse proxy | — | Phase 5, Codex-owned serving | NOT RUN |
+
+Vite warns that the main chunk is about 593 KB raw. The budget is defined on compressed initial JS, and that passes.
+
+## Contract 0.10.0: BE-PEOPLE-02, department-specific People management
+
+| Item (api-handoff.md 0.10.0) | Evidence | Status |
+|---|---|---|
+| **Contract layer:** `AccountDomain`, `ROLES_BY_DOMAIN`, `SPECIALTIES_BY_DOMAIN` (matches the contract's `x-primary-specialties`), four marketing specialty labels (Creative Design, Video Editing, Content Marketing, Paid Media), `DOMAIN_LABEL`; exhaustive guards for domains and specialties. `accountDomain()` falls back to the role's domain when a pre-0.10 API sends none, so the screens never crash on the old shape (the 0.8.1 notification crash lesson) | typecheck; `People.test.tsx` legacy-shape test | PASS |
+| **People directory:** Admin → People shows an **Organization** section (CEOs only) and a **Departments** panel with *Software Development* / *Marketing* tabs. Each list is `GET /users?domain=…&limit=25` under its own query key (`['admin','users',domain,25]`), so cursors are independent; the open tab is in the URL (`dept=`). Mutations invalidate every People list. Unfiltered `useUsers()` stays for project pickers and the audit log | `People.test.tsx`; `people.spec.ts` tests 2, 4 (each person only in their tab, CEO only in Organization, 26 extra accounts → independent second page, loaded pages kept across tab switches) | PASS |
+| **Invite:** department first (prefilled from the open tab), then only its roles and optional specialties; changing the department clears role and specialty; role is required (no default). Sends the explicit `domain`. CEO invitations come only from the Organization section (*Invite CEO*: no role or specialty choice, `domain: organization`). `DOMAIN_ROLE_MISMATCH` → role field, `INVALID_SPECIALTY` → specialty field | `People.test.tsx` (exact request bodies, error placement); `people.spec.ts` test 1 (real draft switched from software to marketing before submitting) | PASS |
+| **Edit:** row menus offer only the saved domain's other roles ("Change role in Marketing") and specialties; no role menu for CEOs; no specialty action where the domain has none, while an older CEO's recorded specialty stays visible. The department is read-only (specialty dialog, role confirmation "They stay in Marketing.", Settings → Profile *Department*). `DOMAIN_ROLE_LOCKED` has permanent-restriction copy; `STALE_VERSION` uses the existing reload flow | `people.spec.ts` test 3 (same-domain promotion, specialty set + clear, server refuses a cross-domain role change with 409 `DOMAIN_ROLE_LOCKED`) | PASS |
+| **Settings:** *Department* row; the Specialty row shows for departments with specialties (now including Marketing) or when a CEO profile kept one | code review + typecheck | PASS |
+| **Existing flows** adapted to the required role choice and paged lists (`features.spec.ts` invite, `staffing.spec.ts` pages until the new hire appears, `marketing.spec.ts` Admin checks moved to the Marketing tab) | full suite 52/52 | PASS |
+| **Accessibility:** axe 0 violations on the invite dialog and the Marketing tab (browser) and on the People screen (component); responsive sweep covers `/admin` at all widths in both themes | `people.spec.ts`, `People.test.tsx`, `responsive-a11y.spec.ts` | PASS |
+| Human review before release | — | NOT RUN |
+
+## Contract 0.9.0: BE-MKT-01, marketing brand tracker and department access
+
+| Item (api-handoff.md 0.9.0) | Evidence | Status |
+|---|---|---|
+| **Roles:** `marketing_manager` and `marketing_contributor` added to the exhaustive role list, `ROLE_LABEL` and `ROLE_TONE` (the 3 typecheck errors Codex reported). E2E fixtures know all eight roles; a pre-0.9.0 credentials file skips the marketing spec instead of failing | `npm run typecheck`; `tests/e2e/fixtures.ts`, `global-setup.ts` | PASS |
+| **Department access:** `src/auth/access.ts` reads `canAccessSoftware` (missing = true, every pre-0.9 account), `canAccessMarketing`, `canManageMarketing`. Marketing-only accounts land on `/marketing`; every software route redirects there (`RequireDepartment`). Software accounts get a *Not available* state on `/marketing`. Dashboard, search (button, Ctrl+K), notifications and SSE run only with software access | `marketing.spec.ts` tests 2, 4, 5 (redirects, absent controls, 403 from `/projects` and `/marketing/brands` across departments) | PASS |
+| **Workspace switcher (CEO):** Software / Marketing links (`aria-current`) in the sidebar and the mobile *More* sheet; each workspace has its own navigation and mobile bottom bar; Settings and Admin keep the workspace the person came from (remembered per user id, so switching accounts never inherits it) | `marketing.spec.ts` test 3 | PASS |
+| **Tracker:** brands as sections ("Hope Club HC · Managed by …"), the PDF's 13 columns (Task ID pinned while scrolling) in a labelled, focusable scroll region; cards below the `@4xl` container width. Missing values render blank (never "—"), explicit **0%** is kept, owners are joined, links are opened only for plain http(s) URLs with `rel="noopener noreferrer"` | `MarketingPage.test.tsx`, `model.test.ts`; `marketing.spec.ts` tests 2, 4, 8 | PASS |
+| **Row detail (`?task=`, deep-linkable):** planning fields for `canManage`, progress fields for `canUpdateProgress`, read-only otherwise; *Assigned by* read-only. Sends **only edited fields** + `expectedVersion` (a contributor never sends a planning field). Client checks mirror the server (progress 0–100 integer or blank, dates not before the assigned date, http(s) link). **90% + Completed with a blank completion date saves** | unit (exact PATCH body); `marketing.spec.ts` test 4 (request body keys asserted) | PASS |
+| **Conflicts and lost access:** `STALE_VERSION` reloads the row and keeps the person's edits with an alert; the retry saves. 404/403 clears the detail ("This task is no longer available"), drops the task query and refreshes brands. `INVALID_LINK`, `INVALID_DATE_RANGE`, `INVALID_MARKETING_OWNER`, `INVALID_MARKETING_MANAGER`, duplicate code (`CONFLICT`) map to their fields; `REASSIGN_FIRST` on a row points at the owners | unit; `marketing.spec.ts` test 6 (real concurrent edit, removed-owner deep link) | PASS |
+| **Brands:** *New brand* (`canManageMarketing`; code auto-uppercased to `^[A-Z][A-Z0-9]{0,9}$`, permanent; the CEO picks the manager from `people?purpose=manager`; Idempotency-Key per draft). *Edit brand* renames; the CEO also transfers. After transfer the former manager's deep link is cleared and the brand disappears; the new manager gets `canManage` | `marketing.spec.ts` tests 1, 7 | PASS |
+| **Owners picker:** removable chips + searchable toggle list (`aria-pressed`) over `people?purpose=owner`, max 25, zero owners allowed (unassigned row) | `marketing.spec.ts` test 2 | PASS |
+| **Sibling-row privacy / CEO oversight:** contributors see only rows they own (no unassigned or sibling rows; 403/404 from the API); the CEO sees every brand and row | `marketing.spec.ts` tests 3, 4, 6 | PASS |
+| **Admin / Settings:** no specialty tag, *Set specialty* action or invite specialty field for marketing roles; Settings hides the Specialty row; `REASSIGN_FIRST` on a marketing account's role change or deactivation says to transfer brands and hand off open tracker work first | `marketing.spec.ts` test 1 (UI); role-change/deactivate copy by code review only | PASS (deactivate/role-change `REASSIGN_FIRST` in a browser: NOT RUN) |
+| **Logout / account switching:** one browser signs out a contributor and signs in Manager B: only B's brands, with *New brand* | `marketing.spec.ts` test 6 | PASS |
+| **Accessibility and layout:** axe WCAG 2.2 AA 0 violations on the tracker and the open row sheet, light **and** dark (asserted `data-theme`), 390 + 1440; no page-level overflow at 320/390/768/1024/1440/1920 | `marketing.spec.ts` test 8; component axe in `MarketingPage.test.tsx`; screenshots `apps/web/test-results/screenshots/marketing-*.png` | PASS |
+| **Existing software workflow** unchanged | full suite: 40 software tests pass in the same run | PASS |
+| Production load for the tracker, manual screen reader pass | — | NOT RUN |
+
+## Contract 0.8.1: BE-NOTIF-01, notification attribution
+
+| Item | Evidence | Status |
+|---|---|---|
+| **Actor name in the inbox:** `NotificationsMenu` renders `actorName` (plain React text, `font-medium`) before the event phrase: "Sam Rivera moved the task", then the task detail and time. A blank name falls back to "Someone". The handoff asks for the move event; every event phrase is a verb phrase, so all events are attributed for consistency (e.g. "ceo commented") | `src/layout/NotificationsMenu.test.tsx` (3 tests: order, markup rendered as text, read-on-open + navigation, fallback, axe) | PASS |
+| **Accessibility fix found by the new test:** the notifications popover (`role=dialog`) had no accessible name (axe `aria-dialog-name`, a best-practice rule outside the WCAG tag set of the browser sweep). It is now labelled by its "Notifications" heading | component axe; E2E locates `getByRole('dialog', { name: 'Notifications' })` | PASS |
+| **Browser acceptance (handoff scenario):** CEO staffs a Junior and a Senior; the task is assigned to the Junior; the **Senior** moves it along an allowed workflow edge (`POST /tasks/{t}/move`); the Junior's menu shows "<Senior's name> moved the task" followed by `KEY-n title`; opening it navigates to the task and the API then reports the notification read | `tests/e2e/features.spec.ts` › *a move notification names the mover…*; screenshot `apps/web/test-results/screenshots/notification-move-actor.png` | PASS |
+| **Gates** | `npm run typecheck`, `npm run lint` (0 problems), `npm test` (**97/97**, 10 files), `npm run build`, `npm run bundle:report` (182.1 KB / 250 KB) | PASS |
+| **Full E2E:** production build (`vite preview` :5175) against the real 0.8.1 API on a fresh isolated DB (:3101) | **40 passed / 0 failed** (4.6 min) on the second full run. The first full run had 1 failure in `workflow.spec.ts` › *CEO adds members and creates an assigned task in the UI* (5 serial tests skipped); it passed alone (7/7) and in the full rerun. The error text was not captured. It is recorded as an unexplained intermittent failure to watch | PASS (1 intermittent, not reproduced) |
+
+## Brand update: mile&via logo and slogan (2026-12-09, no contract change)
+
+| Item | Evidence | Status |
+|---|---|---|
+| **New wordmark:** regenerated from the owner's new `LOGO.png` (light 426×96, dark lettering in `--ink`). Product renamed to **mile&via** (owner decision); `APP_SLUG` `mileandvia` for file names; authenticator issuer URL-encoded | Visual check on light/dark canvases and the sign-in scene; `img` natural size 426×96, alt "mile&via" | PASS |
+| **Slogan "Every Milestone Has a Path."**: sign-in and redeem taglines, expanded-sidebar caption, meta description | Screenshots: sign-in 1280/320 (no overflow), sidebar light/dark, redeem | PASS |
+| **Gates** | `npm run typecheck`, `npm run lint` (0 problems), `npm test` (94/94), `npm run build`, `npm run bundle:report` (182.0 KB / 250 KB) | PASS |
+| **Browser E2E:** production build (`vite preview` :5175) against the real 0.8.0 API on a fresh isolated DB (:3101) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test`: **39 passed** (3.5 min), including axe 0 violations, light and dark | PASS |
+| E2E against the shared dev stack (:5173 → :3001) | The running API rejected the seeded CEO login (401: credentials changed since seeding), so the isolated stack above was used | NOT RUN |
+
+## Contract 0.8.0: Team Lead, staffing and specialties
+
+| Item (api-handoff.md 0.8.0) | Evidence | Status |
+|---|---|---|
+| **Team Lead role** between Manager and Senior in labels, badges, invite and role-change menus, E2E fixtures (`ROLES`, `ROLE_LABEL`; compile-time exhaustiveness guard in `src/api/contract.ts`) | typecheck; `staffing.spec.ts` (role menu offers Team Lead) | PASS |
+| **Specialty separate from role:** invite accepts an optional specialty; Admin → People shows role and specialty as separate values and offers *Set/Change specialty…* (`changeSpecialty`, `expectedVersion`; set, change or clear; a stale version reloads the list); Settings → Profile shows your own specialty; rosters and pickers show it | `staffing.spec.ts` test 1 (invite with a specialty, change, clear, set again; the role is unchanged each time) | PASS |
+| **Project setup:** About shows **Manager / Owner** and **Team Lead** separately; **Unassigned** when `teamLeadId` is null. **Assign Team Lead** / **Change** appears only with `canAssignLead` and uses `memberCandidates?purpose=lead`, then `editProject {expectedVersion, teamLeadId}`. **Remove Team Lead** sends `null`. The CEO may choose the lead in Create project (from `/users`); a manager assigns it after creating the project | `staffing.test.tsx` (purpose, body, clear); `staffing.spec.ts` test 3 | PASS |
+| **Lead replacement:** confirmed first (the outgoing lead leaves the roster). `409 REASSIGN_FIRST` shows an inline explanation in the dialog. On success the project, roster, candidates and capacity are refetched | `staffing.spec.ts` test 6: blocked by open work, then succeeds after hand-off; the former lead gets *Not available* | PASS |
+| **Staffing picker:** Add member is gated by `canAddMembers`; `memberCandidates?purpose=team`. Each candidate shows role, specialty and a count badge ("No other projects" / "1 other project" / "N other projects", text only, no links). The query key includes project, purpose and search | `staffing.test.tsx`; `staffing.spec.ts` tests 4–5 | PASS |
+| **Shared assignments:** without `canShareStaff`, a person with a positive count shows **Manager approval required** and an explanation, with no Add action. With it, Add opens an inline confirmation that keeps both memberships. `409 STAFFING_APPROVAL_REQUIRED` refreshes the candidates and explains the change. `409 USE_LEAD_ASSIGNMENT` has its own copy | `staffing.test.tsx` (incl. the 409 refresh and focus handling); `staffing.spec.ts`: lead denied, manager adds, both rosters persist (verified through the API as Manager A and Manager B) | PASS |
+| **Roster:** removal uses `canManage` and is omitted for the owner and the designated lead. The owner carries an *Owner* tag | `staffing.spec.ts` tests 3–4 (no Remove buttons for the lead; none for the owner or lead as manager) | PASS |
+| **Day-to-day delivery:** milestone and label creation now use `canManageSprint` (as in the 0.8.0 contract), so the lead can create them. Reviewer options are limited to the server-eligible roles (CEO, Manager, Team Lead, Senior); Juniors were offered before and rejected by the server | code review + typecheck; full E2E suite (workflow review step) | PASS (lead-created milestone/label not exercised by E2E: NOT RUN) |
+| **Access:** lead opens their project; denied (404 state) on another manager's project | `staffing.spec.ts` test 4 | PASS |
+| **Accessibility:** axe (WCAG 2.2 AA) on the invite dialog, Assign Team Lead dialog and staffing picker in the browser, plus component axe on both dialogs. Focus moves into the shared confirmation, returns to Add on Cancel, and to search after adding | `staffing.spec.ts`, `staffing.test.tsx`; full responsive/axe sweep 0 violations | PASS |
+
+## Contract 0.7.0: self-service password change
+
+| Item | Evidence | Status |
+|---|---|---|
+| **Change password in Settings → Security** for every role (`changePassword`) | `src/features/settings/Security.tsx` (`ChangePasswordDialog`), `src/api/account.ts` (`useChangePassword`) | PASS |
+| **Local checks:** current password required; new password 10–256 characters (shared `src/auth/password-policy.ts`, used by change and redeem), counted as code points like the server; confirmation must match; new must differ from current. Whitespace is preserved and passwords live only in component state. | `Security.test.tsx` (4 tests, including axe), `password-policy.test.ts` (2: boundaries 9/10/256/257, emoji = 1 character, spaces counted) | PASS |
+| **Server errors:** `INVALID_CURRENT_PASSWORD` shows on the current-password field and the user stays signed in; `PASSWORD_UNCHANGED` and `INVALID_REQUEST` show on their fields; 401 goes to session recovery; 429/503 use the shared copy | unit + E2E | PASS |
+| **Success:** identity, CSRF and the cache are cleared, then `/login?notice=password-changed` shows a confirmation (the URL never holds a password) | unit + E2E | PASS |
+| **Real API, two browsers:** wrong current password, then success; the other browser's session is rejected; the old password fails; the new password (with leading and trailing spaces) signs in. Uses an invited throwaway account so the seeded logins stay valid. Both passwords are exactly 10 characters, so the server's new minimum is exercised through redeem and change. | `tests/e2e/auth.spec.ts`: **33/33** full suite on the production build against the 0.7.0 API (sha `3b114c73…`, fresh isolated DB), 2026-12-09 | PASS |
+| **Quality gates:** typecheck, lint, unit tests (86/86), build, bundle (181.3 KB / 250 KB) | `apps/web` scripts | PASS |
+
+## Release 1 modules (spec §01)
+
+| Module | Integrated and verified against the real API | Status |
+|---|---|---|
+| Home / dashboard | Counts, queue, review queue, overdue, due in 7 days, activity feed, project progress, CEO overview (screenshots + axe) | PASS |
+| Projects | Create/edit (status, dates, timezone, owner, CEO-chosen Team Lead), per-field 400 errors, Team Lead assign/replace/clear, staffing picker with shared assignments, milestones, archive | PASS |
+| Tasks | Full detail (properties, description, subtasks, checklist, dependencies, attachments, threaded comments with mentions, history, time), review, watch, archive, 409 handling | PASS (E2E covers title conflict, transitions, review; other sections verified manually in the browser) |
+| Work views | List (URL filters, bulk transition), board (workflow columns, pointer drag, keyboard move, workflow editor), calendar, timeline, My Work filters | PASS (`features.spec.ts`) |
+| Planning | Sprints create/add/start/close with carry-over, burndown, milestones, capacity, Planning page | PASS (`features.spec.ts` sprint lifecycle) |
+| Collaboration | Comments, mentions, notifications inbox, SSE live updates with polling fallback, watch | PASS (`features.spec.ts` notifications). SSE fallback not exercised by E2E: NOT RUN |
+| Reporting | Metrics, throughput/workload charts, progress table, async CSV export | PASS (`features.spec.ts` export download) |
+| Administration | People by department (Organization / Software Development / Marketing, independent paging), department-first invite with per-department specialties → redeem, same-department role change, specialty set/change/clear, deactivate, reset link, audit log, storage, backup job; server-synced preferences; MFA enrollment and login | PASS for invite/redeem/MFA (`features.spec.ts`) and specialty (`staffing.spec.ts`); role change, deactivate, backup verified by axe/render only: NOT RUN as E2E |
+
+## Essential scenario and cross-cutting requirements
+
+| Requirement (spec section) | Evidence | Status |
+|---|---|---|
+| Login, protected routes, `next` redirect, generic failure message (§05, §10) | `auth.spec.ts` | PASS |
+| No credentials/tokens in browser storage; logout clears session and cache (§05, §12) | `auth.spec.ts`; ESLint storage rule; recovery codes held in memory only | PASS |
+| MFA: enrollment, recovery codes shown once, `MFA_REQUIRED` login step (§05) | `features.spec.ts` with a test-side TOTP for a freshly invited user (never a seeded role) | PASS |
+| Invitation redeem; token removed from the URL; new password 10–256 characters (contract 0.7.0; `src/auth/password-policy.ts`) | `features.spec.ts`, `auth.spec.ts` (exactly 10 characters accepted by the real API), `password-policy.test.ts` | PASS |
+| CEO → members → task → Junior to review → Senior approves → progress → archive (§01) | `workflow.spec.ts` | PASS |
+| Stale edit 409 keeps user text (§06) | `workflow.spec.ts` | PASS |
+| Trainee scoping: 404 state, no create control, search scoped (§05) | `workflow.spec.ts` | PASS |
+| Drag-and-drop with keyboard and touch-capable alternative (§03) | `features.spec.ts`: pointer drag and keyboard move persist through `/move`, focus kept, Escape cancels. Touch uses the same pointer path; not tested on a touch device | PASS (pointer, keyboard) / NOT RUN (real touch) |
+| Five-role release scenario incl. planning, reporting, notifications, access revocation (§14) | Steps covered across `workflow.spec.ts` and `features.spec.ts`; not yet one continuous scenario | NOT RUN (as a single scenario) |
+| No page overflow at 320/390/768/1024/1440/1920 over 16 routes (§03) | `responsive-a11y.spec.ts` | PASS |
+| axe WCAG 2.2 AA, light + dark, 390 + 1440, all routes + drawer + marketing tracker and sheet; login at 320 (§03) | `responsive-a11y.spec.ts`, `marketing.spec.ts`, 0 violations. Dark is asserted from 2026-12-09 (0.9.0 run); earlier "dark" runs rendered light (bug 12) | PASS |
+| Token contrast (§02/§03) | `src/styles/tokens.test.ts` | PASS |
+| Reduced motion; mobile nav; task sheet (§02/§03) | `responsive-a11y.spec.ts` | PASS |
+| 429/503/offline UX in a browser (§12) | Client policy and unit tests only | NOT RUN (browser) |
+
+## Bugs found and fixed during verification (this session)
+
+1. The board's screen-reader-only text escaped a non-positioned scroll container and caused page-level horizontal overflow at every width. Fixed: every `overflow-x-auto` container is now `relative`.
+2. The board drag grip failed axe `target-size`. It is now 26 × 32 px (the root font is 14px, so rem sizes are smaller than they look).
+3. The audit and report table scroll regions were not keyboard-focusable (axe). Fixed with labelled focusable regions.
+4. The notification badge "9+" was not in the button's accessible name (label in name). The badge now shows the same number as the label.
+5. Task properties rendered twice in the task detail (hidden duplicate). Fixed with a single-instance grid.
+6. The board effect returned a Map from a ref callback, which crashed the board ("destroy is not a function"). Fixed.
+7. The timeline due window exceeded the server's 366-day cap (400). Clamped.
+8. Confirming MFA crashed the app: the server revokes every session, and components re-rendered without an identity. Fixed: `useIdentity` keeps the last identity for the teardown render, and recovery codes move to a public `/mfa/recovery-codes` page (in memory only).
+9. 202 responses were typed as `never` by the client. Fixed in the `Success` type.
+11. (0.8.1) **Whole app showed "Something went wrong" after sign-in** against an API process started before 0.8.1. That API sent notifications without `actorName`, and `actorLabel` called `.trim()` on `undefined`. The notification list is built on every render, even with the popover closed, so the shell's error boundary took over on any page load with at least one notification. Fixed: `actorLabel` treats a missing, null or blank name as "Someone". Regression test in `NotificationsMenu.test.tsx`; confirmed in Chrome against the running dev server with old-shape notifications (no crash after sign-in or on opening the menu). The stale API still needs a restart to send names.
+12. (0.9.0) **The E2E "dark theme" checks were rendering light.** After sign-in, `AppShell` applies the server's saved preference, and seeded accounts store `system`, which replaced the injected local "dark" preference; headless Chrome's `system` is light. So every earlier "axe … dark theme" PASS (in this file and `ui-handoff.md`) actually checked light. Fixed in the tests: the OS scheme is emulated and `html[data-theme]` is asserted, so a silent fallback fails. The first real dark run (software routes, drawer, tracker) has **0 violations**.
+10. The pre-paint theme script was inline in `index.html`, which the production CSP (`infra/Caddyfile`, `script-src 'self'`) would block. Moved to `public/theme-init.js`. `dist` loaded under the exact CSP header gave 0 violations, with the theme applied before React.
+
+## Open dependencies on the backend
+
+Two low-severity requests are open (see [`handoff-requests.md`](./handoff-requests.md)): **HR-0014**, an invited account that has
+not redeemed shows as "Deactivated"; **HR-0015**, brand transfer has no capability flag, so the UI shows it with `canManageUsers`
+(the server still authorizes every transfer). Known API limits the UI works within:
+- there is no GET for a running timer;
+- labels and dependencies cannot be removed;
+- saved workflow columns cannot be deleted.
+
+These are recorded as risks in the plan and are not filed as requests.

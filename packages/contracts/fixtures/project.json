@@ -1,0 +1,23 @@
+{
+  "id": "c0d5ca26-6cd7-4381-ad49-bb14abbcc012",
+  "key": "DEV",
+  "name": "Development",
+  "version": 1,
+  "archived": false,
+  "canManage": true,
+  "description": "",
+  "status": "active",
+  "ownerId": "c0d5ca26-6cd7-4381-ad49-bb14abbcc012",
+  "timezone": "UTC",
+  "startDate": null,
+  "dueDate": null,
+  "canCreateTask": true,
+  "canPlanSprint": true,
+  "canManageSprint": true,
+  "canConfigureWorkflow": true,
+  "canExport": true,
+  "teamLeadId": null,
+  "canAddMembers": true,
+  "canAssignLead": true,
+  "canShareStaff": true
+}

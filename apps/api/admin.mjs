@@ -1,0 +1,186 @@
+import { randomUUID } from "node:crypto";
+import { isMarketingRole } from "./marketing.mjs";
+import { hash, token, fail } from "./security.ts";
+function roleDomain(role) {
+  if (role === "ceo") return "organization";
+  return isMarketingRole(role) ? "marketing" : "software";
+}
+export function admin({
+  op,
+  sql,
+  one,
+  actor,
+  ceo,
+  body,
+  params,
+  page,
+  query,
+  specialties,
+  audit,
+  now,
+  transaction,
+  db,
+}) {
+  const userSelect =
+    "SELECT id,public_id,name,active,role,domain,specialty,version FROM users WHERE 1";
+  const userDto = (u) => ({
+    id: u.public_id,
+    name: u.name,
+    active: !!u.active,
+    role: u.role,
+    domain: u.domain,
+    specialty: u.specialty,
+    version: u.version,
+  });
+  const preferences = () => {
+    const row = sql(
+      "SELECT u.timezone,coalesce(p.theme,'system') theme,coalesce(p.density,'comfortable') density,coalesce(p.version,1) version FROM users u LEFT JOIN user_preferences p ON p.user_id=u.id WHERE u.id=?",
+    ).get(actor.id);
+    return { ...row };
+  };
+  if (op === "preferences") return preferences();
+  if (op === "updatePreferences")
+    return transaction(db, () => {
+      if (preferences().version !== body.expectedVersion)
+        fail(409, "STALE_VERSION");
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: body.timezone });
+      } catch {
+        fail(400, "INVALID_TIMEZONE");
+      }
+      sql("UPDATE users SET timezone=? WHERE id=?").run(
+        body.timezone,
+        actor.id,
+      );
+      sql(
+        "INSERT INTO user_preferences VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme,density=excluded.density,version=excluded.version",
+      ).run(actor.id, body.theme, body.density, body.expectedVersion + 1);
+      audit(actor.public_id);
+      return preferences();
+    });
+  if (!ceo) fail(403, "FORBIDDEN");
+  if (op === "users") {
+    const domain = query.domain;
+    return page(
+      userSelect + (domain ? " AND domain=$domain" : ""),
+      "id",
+      domain ? { domain } : {},
+      userDto,
+    );
+  }
+  if (op === "audit")
+    return page(
+      "SELECT a.id,a.public_id,u.public_id actor,a.action,a.target,a.occurred_at FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE 1",
+      "a.id",
+      {},
+      (r) => ({
+        id: r.public_id,
+        actorId: r.actor,
+        action: r.action,
+        target: r.target,
+        occurredAt: r.occurred_at,
+      }),
+    );
+  return transaction(db, () => {
+    if (op === "invite") {
+      const domain = roleDomain(body.role);
+      if (body.domain && domain !== body.domain)
+        fail(400, "DOMAIN_ROLE_MISMATCH");
+      if (body.specialty && !specialties[domain].includes(body.specialty))
+        fail(400, "INVALID_SPECIALTY");
+      const id = randomUUID();
+      const row = sql(
+        "INSERT INTO users(public_id,email,name,role,specialty,password_hash,active,updated_at) VALUES(?,?,?,?,?,?,0,?)",
+      ).run(
+        id,
+        body.email.trim().toLowerCase(),
+        body.name,
+        body.role,
+        body.specialty ?? null,
+        "invited",
+        now,
+      );
+      return issue(row.lastInsertRowid, id, "invite");
+    }
+    const u = one(userSelect + " AND public_id=$id", { id: params.user });
+    if (u.version !== body.expectedVersion) fail(409, "STALE_VERSION");
+    if (op === "changeSpecialty") {
+      if (body.specialty && !specialties[u.domain].includes(body.specialty))
+        fail(400, "INVALID_SPECIALTY");
+      sql(
+        "UPDATE users SET specialty=?,version=version+1,updated_at=? WHERE id=?",
+      ).run(body.specialty, now, u.id);
+      audit(u.public_id);
+      return userDto(
+        one(userSelect + " AND public_id=$id", { id: params.user }),
+      );
+    }
+    if (op === "resetToken") {
+      if (!u.active) fail(409, "INACTIVE");
+      return issue(u.id, u.public_id, "reset");
+    }
+    if (op === "changeRole" && roleDomain(body.role) !== u.domain)
+      fail(409, "DOMAIN_ROLE_LOCKED");
+    if (!u.active) {
+      if (
+        op !== "deactivate" ||
+        !sql("SELECT 1 FROM users WHERE id=? AND password_hash='invited'").get(
+          u.id,
+        )
+      )
+        fail(409, "INACTIVE");
+      sql(
+        "UPDATE users SET password_hash='deactivated',version=version+1,updated_at=? WHERE id=?",
+      ).run(now, u.id);
+      sql("DELETE FROM auth_tokens WHERE user_id=?").run(u.id);
+      audit(u.public_id);
+      return userDto(
+        one(userSelect + " AND public_id=$id", { id: params.user }),
+      );
+    }
+    if (
+      u.role === "ceo" &&
+      (op === "deactivate" || body.role !== "ceo") &&
+      sql("SELECT count(*) n FROM users WHERE active=1 AND role='ceo'").get()
+        .n <= 1
+    )
+      fail(409, "LAST_CEO");
+    if (
+      sql(
+        "SELECT 1 FROM projects WHERE (owner_id=? OR team_lead_id=?) AND archived=0",
+      ).get(u.id, u.id) ||
+      sql(
+        "SELECT 1 FROM tasks WHERE archived_at IS NULL AND state NOT IN ('done','cancelled') AND (assignee_id=? OR reviewer_id=?)",
+      ).get(u.id, u.id) ||
+      sql("SELECT 1 FROM marketing_brands WHERE manager_id=?").get(u.id) ||
+      sql(
+        "SELECT 1 FROM marketing_task_owners o JOIN marketing_tasks t ON t.id=o.task_id WHERE o.user_id=? AND t.deleted_at IS NULL AND coalesce(t.status,'') NOT IN ('completed','cancelled')",
+      ).get(u.id)
+    )
+      fail(409, "REASSIGN_FIRST");
+    sql(
+      "UPDATE users SET role=?,active=?,version=version+1,updated_at=? WHERE id=?",
+    ).run(body.role ?? u.role, Number(op !== "deactivate"), now, u.id);
+    sql("DELETE FROM active_timers WHERE user_id=?").run(u.id);
+    sql("DELETE FROM sessions WHERE user_id=?").run(u.id);
+    sql("DELETE FROM auth_tokens WHERE user_id=?").run(u.id);
+    audit(u.public_id);
+    return userDto(one(userSelect + " AND public_id=$id", { id: params.user }));
+  });
+  function issue(uid, id, purpose) {
+    const raw = token(),
+      expiresAt = now + 3600000;
+    sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose=?").run(
+      uid,
+      purpose,
+    );
+    sql("INSERT INTO auth_tokens VALUES(?,?,?,?,NULL)").run(
+      hash(raw),
+      uid,
+      purpose,
+      expiresAt,
+    );
+    audit(id);
+    return { id, token: raw, expiresAt };
+  }
+}

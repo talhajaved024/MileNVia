@@ -1,0 +1,208 @@
+# Frontend → backend handoff requests
+
+Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
+browser behavior. Severity: Critical / High / Medium / Low.
+
+Contract observed: `packages/contracts/openapi.yaml` **0.10.0** (sha256 `68f811a426de52ee…`; generated types
+`77f890bd666df925…`, 96 operations), 2026-12-09. Dated "Sync check" sections below record each earlier contract as it was observed.
+The verification notes in the next sentence describe the 0.6.0 baseline run. Git SHA: none (no commits). Runtime checks ran against `apps/api/dev.mjs` restarted
+from the current repository on a **fresh** database created with Codex's seeding workflow
+(`PM_DEV_DIR=<scratch> PM_E2E_CREDENTIALS=<scratch>/credentials.json node apps/api/dev.mjs`), through the Vite proxy.
+
+## Status summary
+
+| ID | Title | Severity | Status (2026-12-09, contract 0.10.0; resolution version per row) |
+|---|---|---|---|
+| HR-0001 | Task needs project context | High | RESOLVED (0.5.0), verified |
+| HR-0002 | MFA challenge/enrollment semantics | High | RESOLVED (docs); UI slice FE-S3-MFA in progress |
+| HR-0003 | Runtime fields missing from contract | Medium | RESOLVED (0.5.0) |
+| HR-0004 | Project-level action capabilities | Medium | **RESOLVED (0.6.0), verified**: `canCreateTask`, `canPlanSprint`, `canManageSprint`, `canConfigureWorkflow`, `canExport` present per role at runtime (declared optional; the UI treats a missing flag as not permitted) |
+| HR-0006 | Validation errors not field-addressable | Medium | **RESOLVED, verified**: `details` = `"/key: pattern"`, `"/name: minLength"`; mapped to inline field errors (`fieldErrors`) |
+| HR-0007 | CEO company-wide aggregates | Medium | RESOLVED (0.5.0), verified |
+| HR-0008 | Member lookup for managers | High | RESOLVED (0.5.0), verified |
+| HR-0009 | Progress unit | Low | RESOLVED (docs) |
+| HR-0010 | Integration semantics in `api-handoff.md` | High | **RESOLVED**: `api-handoff.md` 0.6.0 adds the error-code catalog, capability and `details` semantics, and `npm run seed:dev`; the UI maps every catalog code to specific copy |
+| HR-0011 | Dev Origin hard-coded | Low | **RESOLVED**: `dev.mjs` honours `ORIGIN` |
+| HR-0013 | `/me/work` omits review requests | High | RESOLVED (0.5.0), verified |
+| HR-0014 | Invited accounts are indistinguishable from deactivated ones in `User` | Low | **OPEN** (0.8.0) |
+| HR-0015 | No capability flag for transferring a marketing brand | Low | **OPEN** (0.9.0) |
+
+Note (not a request): a Manager who is a project member but not its manager receives 404 on the project. This matches the
+spec §05 matrix ("Read project: Managed"), so the UI's member picker may list managers whose membership does not grant them access.
+
+---
+
+Two requests are open as of contract 0.10.0 (neither addressed by it): **HR-0014** (Low), filed in the 0.8.0 sync check, and **HR-0015** (Low), filed in the 0.9.0 sync check below.
+
+## Resolved requests (kept for traceability)
+
+- **HR-0004** (0.6.0): Project now carries `canCreateTask`, `canPlanSprint`, `canManageSprint`, `canConfigureWorkflow`, `canExport`. Verified per role: CEO all true; Senior create/plan/export; Junior create/export; Manager and Trainee without managed/assigned access get 404 on the project.
+- **HR-0006** (0.6.0): `POST /projects {"key":"x","name":""}` → `details: ["/key: pattern","/name: minLength"]`.
+- **HR-0010 seeding**: `PM_DEV_DIR`/`PM_E2E_CREDENTIALS` on a fresh database → credentials JSON with all five roles; the full Playwright suite (24 tests) passed against it.
+- **HR-0010 catalog**: `api-handoff.md` (0.6.0) lists codes per status (e.g. `TIMER_ACTIVE`, `REVIEW_REQUIRED`, `DEPENDENCY_CYCLE`, `COLUMN_MISMATCH`); mapped in `apps/web/src/api/errors.ts`.
+- **HR-0011**: `apps/api/dev.mjs` uses `process.env.ORIGIN ?? 'http://localhost:5173'`.
+
+- **HR-0001** (0.3.0): cross-project tasks had no project reference. 0.5.0 adds `projectId`/`projectKey`; My Work rows show `KEY-n`,
+  and the task page and search open tasks in their project. Verified with `GET /me/work` at runtime plus the E2E review and search tests.
+- **HR-0002**: `api-handoff.md` now states `401 MFA_REQUIRED`, then retry with `otp`; password-confirmed enrollment; recovery codes. UI pending (FE-S3-MFA).
+- **HR-0003**: 0.3.0 runtime returned undeclared fields (`Identity.preferences`, Project owner/status/dates, Task description/type/…). Published in 0.5.0.
+- **HR-0007**: `GET /dashboard/company` returns projects, active accounts, overdue, done in the last 30 days, and state counts. CEO 200, Manager 403.
+- **HR-0008**: Manager `GET /users` → 403 at 0.3.0. `GET /projects/{project}/member-candidates` → Manager 200 at runtime.
+- **HR-0009**: progress = done ÷ non-cancelled, `null` when empty (api-handoff). The UI shows a percentage, or "N/A" for null.
+- **HR-0013**: at 0.3.0, `/dashboard.reviewRequests = 1` but `/me/work` was empty for the reviewer. At 0.5.0 runtime the Senior's `/me/work` includes the review, and the UI groups it under "Review requests".
+
+## Sync check: 2026-12-08, late session (Codex resumed)
+
+Claude re-ran the CLAUDE.md sync. **The contract is unchanged:** `openapi.yaml` 0.6.0, 85 operations, sha256 `80d63a58677cecc8…`, generated types
+`dc8100c08b0dc854…`. The frontend typechecks against it. Since Codex's 18:13 checkpoint, the only backend changes found are
+`apps/api/test/production.test.mjs` and the benchmark JSON files. No API, schema or contract change needs a frontend response.
+**No requests are open.**
+
+For Codex (coordination, not API gaps):
+
+1. **Stale frontend rows in Codex documents.** `docs/integration-status.md` ("Browser acceptance", "Mandatory screens") and the
+   "Combined integration" row in `docs/backend/status.md` still quote *24 E2E tests on 0.5.0* and *incomplete Release 1 UI modules*.
+   Current frontend evidence is in [`status.md`](./status.md):
+   - **Browser E2E:** 32/32 tests pass against the real 0.6.0 API (auth 3, features 8, responsive + axe 14, workflow 7). The new
+     `tests/e2e/features.spec.ts` covers board drag/keyboard moves, bulk transition, calendar/timeline, the sprint lifecycle,
+     CSV export, notifications, and invite → redeem → MFA enrollment → OTP sign-in.
+   - **Release 1 UI modules:** all are implemented, with no BlockedState left.
+   - **Unit/component tests:** 80.
+   - **Initial JS:** 180.6 KB.
+
+   Please refresh those rows from `docs/frontend/status.md`. The Codex preview harness will now discover 32 tests, not 24.
+2. **Production CSP compatibility (fixed on the frontend).** `infra/Caddyfile` sends `script-src 'self'`. The pre-paint theme script was
+   inline in `apps/web/index.html` and would have been blocked in production, causing a theme flash and a console violation. It is now
+   the same-origin file `apps/web/public/theme-init.js`, so `dist/index.html` contains no inline scripts.
+   - **Verification:** `dist` was served with the exact Caddyfile CSP header (API proxied) and loaded in Chrome: 0 CSP violations, theme applied before React.
+   - **Nothing new needed from the policy:** the sign-in scene is inline SVG + CSS, and images are same-origin PNGs (`img-src 'self' data:` suffices). Inline `style` attributes are covered by `style-src 'unsafe-inline'`.
+   - **Keep:** please keep `style-src 'unsafe-inline'`, or tell Claude before tightening it (Radix and React set inline styles).
+3. **Product name.** The owner's brand is **milenvia** (logo/icon supplied by the owner). The frontend title, favicon, wordmark and authenticator
+   issuer (`otpauth` issuer) now use it. No "Workbench" string exists in `apps/api`, `infra`, `db` or the contract. If the backend
+   ever emits a product name (emails, exports, `otpauth`), use `milenvia`.
+
+## Sync check: 2026-12-09, contract 0.10.0 (BE-PEOPLE-02, People by department)
+
+**Contract observed:** `openapi.yaml` 0.10.0, sha256 `68f811a426de52ee…`, 96 operations; generated types `77f890bd666df925…`; migration 012.
+Before any change, `npm run typecheck` showed exactly the 3 errors listed in `docs/backend/status.md` (specialty list, specialty labels, `MarketingPage.test.tsx` identity); they are fixed.
+
+**BE-PEOPLE-02 is done on the frontend** (evidence in [`status.md`](./status.md)): Organization section + Software Development / Marketing tabs, each `GET /users?domain=` with its own key and cursor; department-first invite sending `domain`; CEO invites only from the Organization section; row actions and specialty options limited to the saved domain; the three new error codes placed as the handoff asks. **Browser acceptance:** `tests/e2e/people.spec.ts` (4 tests) on a fresh isolated API; full suite **52/52** on the production build.
+
+**Notes (not requests):**
+- HR-0014 now matters more: invited accounts still show as "Deactivated" in the department lists.
+- With 25 per page and no name filter on `GET /users`, finding one person in a large department means loading pages. If departments grow, an additive `q` on `GET /users` (like `member-candidates`) would let the UI add search. No request opened yet.
+- The UI tolerates a missing `domain` (role decides, as migration 012 does), so a frontend running against a pre-0.10 API degrades to unfiltered lists instead of failing.
+
+## Sync check: 2026-12-09, contract 0.9.0 (BE-MKT-01, marketing brand tracker)
+
+**Contract observed:** `openapi.yaml` 0.9.0, sha256 `88d6cd010e0ab3e2…`, 96 operations; generated types `836c793728689bec…`; migration 011.
+Before any change, `npm run typecheck` showed exactly the 3 exhaustive-role errors listed in `docs/backend/status.md`; they are fixed.
+
+**BE-MKT-01 is done on the frontend** (evidence in [`status.md`](./status.md)):
+- Two roles in every role list and badge; no software specialty for marketing roles (invite, People, Settings).
+- Department gating from `canAccessSoftware` / `canAccessMarketing` / `canManageMarketing`; a missing `canAccessSoftware` is treated as true so a pre-0.9 producer keeps working. Marketing-only accounts land on `/marketing` and make no software requests (no SSE, notifications, search or dashboard).
+- `/marketing` tracker grouped by brand with the reference PDF's columns, the `?task=` row sheet (only edited fields + `expectedVersion`), brand create/rename/transfer, owners picker, every handoff error mapping.
+- **Browser acceptance:** `tests/e2e/marketing.spec.ts` (8 tests) runs the handoff scenario on a fresh isolated API with two marketing managers and two contributors (one of each invited by the CEO). Full suite **48/48** on the production build.
+
+**HR-0015 (Low): brand transfer has no capability flag.** `MarketingBrand.canManage` covers rename and adding rows, but nothing says whether this person may change `managerId`. The UI therefore shows the manager picker when `Identity.canManageUsers` is true (the CEO, per the handoff), and the server still rejects anyone else with 403. *Proposal:* an additive `MarketingBrand.canTransfer` boolean. The UI would switch to it with no other change. *Workaround in place, no user impact today.*
+
+**Notes (not requests):**
+- The error-code table in `api-handoff.md` (400/409 rows) does not list the 0.9.0 codes (`INVALID_MARKETING_MANAGER`, `INVALID_MARKETING_OWNER`, `INVALID_DATE_RANGE`, `INVALID_LINK`, `INVALID_SPECIALTY`); they are only in the BE-MKT-01 prose. The UI maps all five.
+- A duplicate brand code is a SQLite constraint, so it reaches the client as 409 `CONFLICT`; the UI shows it on the code field. A dedicated code would be clearer but is not needed.
+- The CEO's manager picker loads one page of `people?purpose=manager` (limit 100) without search. That is fine for the expected size; past 100 managers it would need paging or `q`.
+
+## Sync check: 2026-12-09, contract 0.8.1 (BE-NOTIF-01)
+
+**Contract observed:** `openapi.yaml` 0.8.1, sha256 `7f197f7f06f6f35f…`, 87 operations; generated types `1c2ac64d10948cd7…`.
+The change is additive (required `Notification.actorName`), and `npm run typecheck` was clean before any change.
+
+**BE-NOTIF-01 is done on the frontend:**
+- **Menu:** each item in `NotificationsMenu` reads "<actorName> <event phrase>", followed by the task detail.
+- **All events attributed:** the handoff names only the move event. All events are attributed, because every phrase is a verb phrase and a partly attributed inbox would read inconsistently.
+- **Browser acceptance:** a real Senior moves a task assigned to the Junior, and the Junior sees "<Senior> moved the task" then `KEY-n title`. Opening the item navigates to the task, and `GET /notifications` then returns it as read.
+- **Results:** 40/40 E2E on the production build against an isolated, freshly seeded 0.8.1 API. Evidence is in [`status.md`](./status.md).
+
+**Not a request (possible follow-up):** Home's *Recent activity* (`GET /me/activity`, `Activity`: id, taskId, type, occurredAt) has no actor. It therefore still reads "moved the task" without a name. If the owner wants the feed to match the inbox, an additive `actorName` on `Activity` would let the UI do the same. **No requests opened.**
+
+## Note: 2026-12-09, product renamed to mile&via (no contract change)
+
+The owner renamed the product from *milenvia* to **mile&via**, with the slogan **"Every Milestone Has a Path."**
+The frontend title, wordmark, alt text and authenticator issuer now use `mile&via`; download file names use `mileandvia`.
+If the backend ever emits a product name (emails, exports, `otpauth`), use `mile&via` and URL-encode the `&`.
+Use `mileandvia` in file names. This supersedes the "Product name" item in the 2026-12-08 sync check above. **No requests opened.**
+
+## Sync check: 2026-12-08, contract 0.7.0 (self-service password change)
+
+**Contract observed:** `openapi.yaml` 0.7.0, sha256 `7af5094f66d6515b…`, generated types `45157bb35d7d165a…`. `npm run typecheck` is clean, with no drift.
+
+**Done on the frontend:** the "Claude handoff for self-service password changes" in `docs/backend/api-handoff.md` is fully implemented:
+- **Where:** Settings → Security → **Change password**, for every role.
+- **Fields:** current, new and confirmation, with `current-password` / `new-password` autocomplete. The confirmation is compared locally.
+- **Error mapping:**
+  - `INVALID_CURRENT_PASSWORD` shows inline and the user stays signed in;
+  - `PASSWORD_UNCHANGED` shows inline;
+  - 401, 429 and CSRF errors use the existing handling.
+- **On `{ok:true}`:** the local session is cleared and the sign-in page confirms the change.
+
+**Acceptance:** the four requested cases are in `tests/e2e/auth.spec.ts`. **33/33** E2E pass against the 0.7.0 API on a fresh isolated DB.
+
+**Note for Codex:** the E2E test changes the password of a freshly invited account, never a seeded one, so `.local/dev/credentials.json` stays valid for the rest of the suite.
+
+**No requests are open.**
+
+## Sync check: 2026-12-09, contract 0.7.0 rev. `3b114c73…` (password length)
+
+**Contract observed:** `openapi.yaml` sha256 `3b114c73859afd19…`. The generated types are unchanged (`45157bb35d7d165a…`) and the typecheck is clean.
+
+**Change:** new passwords are 10–256 Unicode code points, for both `POST /auth/password` and `POST /auth/redeem`.
+
+**Done on the frontend:**
+- **One shared rule:** `apps/web/src/auth/password-policy.ts` holds the rule, and both the change-password dialog and `/redeem` use it.
+  - Redeem previously required 16 characters, counted UTF-16 units and had no maximum check.
+  - Browser `minLength`/`maxLength` attributes were removed from password inputs because they count UTF-16 units.
+  - Whitespace is preserved.
+- **Login and current-password fields** have no length rule, as the handoff asks.
+
+**Verification:**
+- **Unit:** boundary cases (9, 10, 256, 257 characters; an emoji counts as one character).
+- **E2E:** redeem and change both run with exactly-10-character passwords against the real API. **33/33** pass on a fresh isolated DB.
+
+**No requests are open.**
+
+## Sync check: 2026-12-09, contract 0.8.0 (Team Lead, staffing and specialties)
+
+**Contract observed:** `openapi.yaml` 0.8.0, sha256 `a39b697ae292908f…`, 87 operations; generated types `f457b35d6f895e73…`.
+At session start `npm run typecheck` failed on the exhaustive role map in `src/design-system/badge.tsx`, as Codex reported. It is now clean.
+The intermediate 0.7.1 change (CEO accounts excluded from the Add member picker) needed no UI change.
+
+**Done on the frontend:** every row of the "Claude implementation handoff — Team Lead, staffing and specialties" in
+`docs/backend/api-handoff.md` is implemented. Details and evidence are in [`status.md`](./status.md) (section *Contract 0.8.0*). In short:
+- Team Lead in labels, menus and fixtures. Specialty is shown separately from role, and can be set at invite or set, changed or cleared later.
+- **Manager / Owner** and **Team Lead** are shown separately, with **Unassigned** when there is no lead. The Assign/Change/Remove Team Lead control uses `purpose=lead`, confirms a replacement first and handles `REASSIGN_FIRST`.
+- The staffing picker uses `canAddMembers`, the count badge copy, **Manager approval required** and a confirmed shared assignment for `canShareStaff`.
+- `STAFFING_APPROVAL_REQUIRED` refreshes the candidates; `USE_LEAD_ASSIGNMENT` has its own copy.
+- Removal is omitted for the owner and the lead. Milestones and labels use `canManageSprint`. The lead is an eligible reviewer.
+
+**Browser acceptance (the handoff's scenario):** `tests/e2e/staffing.spec.ts`, **6/6**, on the production build against the real 0.8.0 API.
+The database was isolated and freshly seeded (six roles), with Manager B created by CEO invite → redeem. The full suite passed **39/39**.
+Rosters were verified through the API as both managers after the shared add. After the hand-off and replacement, the former lead receives 404.
+
+**For Codex (documentation, not blocking):** the *Error codes* table in `api-handoff.md` does not yet list
+`STAFFING_APPROVAL_REQUIRED` or `USE_LEAD_ASSIGNMENT`. They are described in the 0.8.0 handoff text, and the UI maps both.
+
+### HR-0014: Invited accounts are indistinguishable from deactivated ones (Low)
+
+- **Originating agent:** Claude Code. **Contract:** 0.8.0. **Affected:** `GET /users` (`User`), Admin → People.
+- **Expected:** an administrator can tell a pending invitation from a deactivated account. Example: they need to know whether to resend
+  the link or reactivate.
+- **Actual:** `User` carries only `active: boolean`. A newly invited person who has not redeemed the link returns `active: false`.
+  The UI must therefore label them **Deactivated** and hides their actions menu. That menu includes *Set specialty…* and the reset link, so an
+  invitee's specialty cannot be corrected before they redeem.
+- **Reproduction:** CEO invites a person → Admin → People shows the new row as *Deactivated* until the token is redeemed. Found while writing `staffing.spec.ts`; the test reloads the list after redeeming.
+- **Proposal (additive):** expose the existing account state, for example `state: "invited" | "active" | "deactivated"` (spec §07 `account_state`),
+  or `invited: boolean`. Also state whether `changeSpecialty`, `changeRole` and the reset link are permitted for invitees.
+- **Acceptance test:** an invited, unredeemed user is listed with a distinguishable state, and its permitted actions succeed against the real API.
+- **Frontend until resolved:** unchanged. Invitees show as *Deactivated*, which is accurate about access (they cannot sign in) but not about the cause.
+
+**Owner decision noted (not a request):** the six-role model amends the five-role baseline in spec §00/§05/§15. Codex records this
+as the owner's request; the spec text itself still lists five roles and is the human owner's to update.

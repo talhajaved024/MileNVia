@@ -1,0 +1,33 @@
+# Linux operator guide
+
+Use one API instance, local SSD storage, Node 26.13.x and a reverse proxy. Keep database, uploads and backup directories private to the service account. SQLite foreign keys, WAL, FULL synchronous mode, a 250 ms busy timeout and checksum-verified migrations apply per connection. Ordinary API startup verifies migration state. Startup refuses an older or unknown schema. Scale reads only after profiling. Multiple writer hosts require a different database architecture.
+
+Copy .env.example to a mode-0600 .env file. Set DOMAIN to the real hostname and SESSION_SECRET to at least 32 random bytes encoded as text. Retain an encrypted copy of the secret for recovering enrolled TOTP credentials. Configure DNS and inbound TCP 80/443 for Caddy. Keep the API network private. Match the proxy address in compose if changing its subnet. The Caddy configuration terminates TLS and serves the web build.
+
+On a new Linux host run these commands from the repository. Supply a password of at least 10 characters in a protected operator-created file readable by UID 1000. Keep enrollment output private. Production CEO login requires an enrolled factor.
+
+```sh
+docker compose build
+docker compose run --rm api node apps/api/operator.mjs init
+docker compose run --rm -v "$PWD/ceo-password:/run/ceo-password:ro" -e BOOTSTRAP_PASSWORD_FILE=/run/ceo-password api node apps/api/operator.mjs bootstrap ceo@example.org
+docker compose run --rm api node apps/api/operator.mjs enroll-mfa ceo@example.org
+docker compose up -d
+docker compose ps
+```
+
+For a nightly snapshot, use the following command with a unique destination. Keep encrypted off-host copies and retain the manifest, database and immutable objects together. The proposed 7 daily, 4 weekly and 3 monthly retention schedule requires owner approval. The compose backup volume is on-host. Copying to independent storage and monitoring free space, WAL growth, backup freshness and failures are operator duties.
+
+```sh
+docker compose exec api node apps/api/operator.mjs backup /backups/nightly-$(date -u +%Y%m%dT%H%M%SZ)
+docker compose exec api node apps/api/operator.mjs verify
+```
+
+Before upgrading, stop traffic and the API, preserve the old images and build the candidate. Use docker compose run --rm api node apps/api/operator.mjs upgrade /backups/pre-upgrade-UNIQUE. The upgrade command holds an exclusive installation lease across the backup and migration. A running API blocks the upgrade before it creates the backup directory. Start the API, verify readiness, authenticated login and representative projects through the proxy before reopening traffic.
+
+Restore into a new directory using node apps/api/operator.mjs restore BACKUP_DIR NEW_DIR. The output contains restored.sqlite and uploads/. Restore checks database and object hashes, migration checksums, foreign keys and integrity. With the original secret in an isolated environment, verify an authorized login, representative tasks and attachment download. For a live rollback the human operator stops the services, mounts the verified database and object tree in fresh volumes, restores matching images and secret, and runs revoke-sessions before reopening traffic. Preserve the previous volumes until acceptance. Never replace the live volume from inside an API request.
+
+To rotate SESSION_SECRET, first verify a backup and retain its original secret in protected storage. Stop the API. Supply the current secret to the local operator environment and mount a file containing a distinct new random secret, setting NEW_SESSION_SECRET_FILE to its path. Run node apps/api/operator.mjs rotate-secret. After success, set SESSION_SECRET to the new value and restart. Existing sessions are revoked; enrolled authenticators and unused recovery codes continue to work. Earlier backups require their matching old secret. A wrong decryption key rolls the database transaction back. Keep operator logs free of either secret.
+
+Run `node scripts/compose-smoke.mjs` on a Linux Docker host to rehearse production Compose startup, trusted localhost TLS, SPA asset delivery, proxy security headers, authenticated API access and persistence across restart with temporary volumes. The local Compose configuration validated and the native production API restart drill passed. Live container execution requires a reachable Docker daemon.
+
+No host deployment was performed. TLS issuance, restart persistence in Docker, rotated/encrypted off-host copies and measured RPO/RTO on the intended Linux host remain release gates.

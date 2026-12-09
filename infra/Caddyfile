@@ -1,0 +1,21 @@
+{$DOMAIN} {
+ encode zstd gzip
+ header {
+  Strict-Transport-Security "max-age=31536000"
+  X-Content-Type-Options nosniff
+  X-Frame-Options DENY
+  Referrer-Policy same-origin
+  Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+ }
+ handle /api/* {
+  request_body {
+   max_size 1100KB
+  }
+  reverse_proxy api:3001
+ }
+ handle {
+  root * /srv/web
+  try_files {path} /index.html
+  file_server
+ }
+}

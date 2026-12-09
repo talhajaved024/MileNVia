@@ -1,0 +1,3 @@
+Codex must read Project_Management_SPEC.md completely. Sections 00 and 15B govern backend work. Claude owns apps/web, tests/e2e, docs/frontend and CLAUDE.md. Codex owns apps/api, db, contracts, scripts, infra, backend docs and shared integration configuration. Only Codex updates the shared lockfile. The human owner controls merges and deployment.
+
+Publish contract changes and generated types before frontend integration. Run npm run contracts:check, npm run typecheck, npm test and npm run bench. Record actual results and pending gates in docs/backend/status.md. Require authorized browser integration evidence and human review before release.

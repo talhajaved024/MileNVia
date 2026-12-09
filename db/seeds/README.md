@@ -1,0 +1,1 @@
+Run npm run dev to initialize .local/dev and save nine generated credentials to .local/dev/credentials.json on its first run. The marketing roles are department-wide Manager, Marketing Manager and Marketing Contributor. Production accounts use the local operator CLI and CEO invitations.

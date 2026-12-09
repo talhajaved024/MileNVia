@@ -1,0 +1,6 @@
+{
+  "name": "@pm/contracts",
+  "version": "0.11.0",
+  "private": true,
+  "types": "generated/index.d.ts"
+}

@@ -1,0 +1,30 @@
+{
+  "name": "project-management",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=26.13.0 <27"
+  },
+  "scripts": {
+    "dev": "node apps/api/dev.mjs",
+    "start": "node apps/api/server.mjs",
+    "test": "node --test --test-isolation=none apps/api/test/*.test.mjs",
+    "contracts": "openapi-typescript packages/contracts/openapi.yaml -o packages/contracts/generated/index.d.ts",
+    "contracts:check": "openapi-typescript packages/contracts/openapi.yaml -o packages/contracts/generated/index.d.ts --check",
+    "typecheck": "tsc -p apps/api/tsconfig.json",
+    "bench": "node scripts/bench.mjs",
+    "test:browser": "node scripts/browser-integration.mjs",
+    "seed:dev": "node apps/api/dev.mjs --seed-only",
+    "lint": "prettier --check \"apps/api/**/*.{mjs,ts}\" \"scripts/*.mjs\""
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  },
+  "version": "0.7.0"
+}

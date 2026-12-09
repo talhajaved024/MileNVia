@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID, createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { database } from "../database.ts";
+import { snapshot, restore, verify } from "../recovery.mjs";
+test("upgrade populated foundation, validate immutable backup, detect checksum drift", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pm-upgrade-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "original.sqlite"),
+    old = new DatabaseSync(file),
+    task = randomUUID();
+  const migration = readFileSync(
+    new URL("../../../db/migrations/001-core.sql", import.meta.url),
+    "utf8",
+  );
+  old.exec(
+    "PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;CREATE TABLE schema_migrations(version TEXT PRIMARY KEY,checksum TEXT NOT NULL, applied_at INTEGER NOT NULL) STRICT;",
+  );
+  old.exec(migration);
+  old
+    .prepare("INSERT INTO schema_migrations VALUES(?,?,?)")
+    .run(
+      "001-core.sql",
+      createHash("sha256")
+        .update(migration.replaceAll("\r\n", "\n"))
+        .digest("hex"),
+      Date.now(),
+    );
+  old
+    .prepare(
+      "INSERT INTO users(public_id,email,name,role,password_hash,updated_at) VALUES(?,'legacy@dev.invalid','Legacy','manager','fixture',1)",
+    )
+    .run(randomUUID());
+  old
+    .prepare(
+      "INSERT INTO projects(public_id,key,name,owner_id,updated_at) VALUES(?,'LEG','Legacy',1,1)",
+    )
+    .run(randomUUID());
+  old.exec("INSERT INTO project_members VALUES(1,1,NULL)");
+  old
+    .prepare(
+      "INSERT INTO tasks(public_id,project_id,number,title,state,reporter_id,updated_at) VALUES(?,1,1,'Pre-upgrade','active',1,1)",
+    )
+    .run(task);
+  old.close();
+  assert.throws(() => database(file), /Migration mismatch/);
+  snapshot(file, join(dir, "backup"));
+  const recovered = restore(join(dir, "backup"), join(dir, "restore"));
+  for (const path of [file, recovered]) {
+    const db = database(path, true);
+    try {
+      const row = db
+        .prepare(
+          "SELECT t.public_id,s.category,x.rank FROM tasks t JOIN task_positions x ON x.task_id=t.id JOIN workflow_statuses s ON s.id=x.status_id",
+        )
+        .get();
+      assert.equal(row.public_id, task);
+      assert.equal(row.category, "active");
+      assert.equal(row.rank, 1024);
+      verify(db);
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) n FROM task_search WHERE task_search MATCH 'upgrade'",
+          )
+          .get().n,
+        1,
+      );
+    } finally {
+      db.close();
+    }
+  }
+  const tamper = database(recovered);
+  tamper.exec(
+    "UPDATE schema_migrations SET checksum='invalid' WHERE version='001-core.sql'",
+  );
+  tamper.close();
+  assert.throws(() => database(recovered, true), /Migration mismatch/);
+});
+test("upgrade populated marketing tracker preserves ownership and recovers only evidenced creators", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("PRAGMA foreign_keys=ON");
+  const dir = new URL("../../../db/migrations/", import.meta.url);
+  function migrate(name) {
+    db.exec("BEGIN");
+    db.exec(readFileSync(new URL(name, dir), "utf8"));
+    db.exec("COMMIT");
+  }
+  for (const name of readdirSync(dir)
+    .sort()
+    .filter((name) => name < "013"))
+    migrate(name);
+  db.exec(`INSERT INTO users(public_id,email,name,role,password_hash,updated_at) VALUES('mgr','a@example.com','Manager','marketing_manager','fixture',1),('co','b@example.com','Contributor','marketing_contributor','fixture',1);
+ INSERT INTO marketing_brands(public_id,code,name,manager_id) VALUES('brand','BR','Brand',1);
+ INSERT INTO marketing_tasks(public_id,brand_id,number,title,assigned_by,status) VALUES('old',1,1,'Original',1,'completed'),('untracked',1,2,'Legacy',1,NULL);
+ INSERT INTO marketing_task_owners VALUES(1,2);
+ INSERT INTO audit_logs(actor_id,action,target,request_id,occurred_at) VALUES(1,'marketingCreateTask','old','fixture',1);`);
+  migrate("013-marketing-workflow.sql");
+  assert.deepEqual(
+    db
+      .prepare("SELECT creator_id FROM marketing_tasks ORDER BY id")
+      .all()
+      .map((r) => r.creator_id),
+    [1, null],
+  );
+  assert.equal(
+    db
+      .prepare(
+        "SELECT t.public_id FROM marketing_task_owners o JOIN marketing_tasks t ON t.id=o.task_id",
+      )
+      .get().public_id,
+    "old",
+  );
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});

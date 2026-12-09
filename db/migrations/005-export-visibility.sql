@@ -1,0 +1,15 @@
+ALTER TABLE jobs ADD COLUMN visibility_version INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE visibility_version(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL) STRICT;
+INSERT INTO visibility_version VALUES(1,1);
+CREATE TRIGGER visibility_users_INSERT AFTER INSERT ON users BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_users_UPDATE AFTER UPDATE ON users BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_users_DELETE AFTER DELETE ON users BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_project_members_INSERT AFTER INSERT ON project_members BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_project_members_UPDATE AFTER UPDATE ON project_members BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_project_members_DELETE AFTER DELETE ON project_members BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_projects_INSERT AFTER INSERT ON projects BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_projects_UPDATE AFTER UPDATE ON projects BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_projects_DELETE AFTER DELETE ON projects BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_tasks_INSERT AFTER INSERT ON tasks BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_tasks_UPDATE AFTER UPDATE ON tasks BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
+CREATE TRIGGER visibility_tasks_DELETE AFTER DELETE ON tasks BEGIN UPDATE visibility_version SET version=version+1 WHERE id=1; END;
