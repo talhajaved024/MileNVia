@@ -69,7 +69,10 @@ export function domain(db, secret, production = false) {
           production && user.role === "ceo",
           now,
         );
-        sql("DELETE FROM sessions WHERE idle_until<=?").run(now);
+        sql(
+          "INSERT INTO replaced_sessions(token_hash,expires_at) SELECT token_hash,absolute_until FROM sessions WHERE user_id=? AND idle_until>? AND absolute_until>?",
+        ).run(user.id, now, now);
+        sql("DELETE FROM sessions WHERE user_id=?").run(user.id);
         sql("INSERT INTO sessions VALUES(?,?,?,?)").run(
           session,
           user.id,
@@ -79,13 +82,22 @@ export function domain(db, secret, production = false) {
         sql(
           "INSERT INTO audit_logs(actor_id,action,target,request_id,occurred_at) VALUES(?,?,?,?,?)",
         ).run(user.id, "login", ctx.user, requestId, now);
-        return true;
+        return execute("me", { session });
       });
     const actor = sql(
       "SELECT u.id,u.public_id,u.name,u.role,u.domain,u.specialty,u.timezone,s.idle_until,s.absolute_until FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=? AND u.active=1 AND idle_until>? AND absolute_until>?",
     ).get(session, now, now);
-    if (!actor) fail(401, "UNAUTHENTICATED");
-    if (actor.idle_until - now < 1740000)
+    if (!actor) {
+      if (
+        sql(
+          "SELECT 1 FROM replaced_sessions WHERE token_hash=? AND expires_at>?",
+        ).get(session, now)
+      )
+        fail(401, "SESSION_REPLACED");
+      fail(401, "UNAUTHENTICATED");
+    }
+    // Passive identity checks and stream heartbeats must not count as user activity.
+    if (op !== "me" && op !== "events" && actor.idle_until - now < 1740000)
       sql("UPDATE sessions SET idle_until=? WHERE token_hash=?").run(
         Math.min(now + 1800000, actor.absolute_until),
         session,
@@ -184,6 +196,7 @@ export function domain(db, secret, production = false) {
           ),
         canCreateProject: ceo || manager,
         preferences: admin({ op: "preferences", actor, sql }),
+        sessionInstance: mac(secret, "instance:" + session),
         csrfToken: mac(secret, "session:" + session),
       };
     if (op.startsWith("marketing"))

@@ -1,4 +1,4 @@
-import { gmailInviteSender } from "./invite-mail.mjs";
+import { gmailAccountLinkSender } from "./invite-mail.mjs";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { database } from "./database.ts";
@@ -51,7 +51,9 @@ if (!seedOnly) {
   const app = await build({
     file,
     secret: readFileSync(secretFile, "utf8"),
-    sendInvite: awaitingPassword ? null : gmailInviteSender(process.env),
+    sendAccountLink: awaitingPassword
+      ? null
+      : gmailAccountLinkSender(process.env),
     origin: process.env.ORIGIN ?? "http://localhost:5173",
   });
   const address = await app.listen({

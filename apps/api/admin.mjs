@@ -101,17 +101,22 @@ export function admin({
         "invited",
         now,
       );
-      return invitation(row.lastInsertRowid, id);
+      return issueForEmail(row.lastInsertRowid, id, "invite");
     }
     const u = one(userSelect + " AND public_id=$id", { id: params.user });
     if (u.version !== body.expectedVersion) fail(409, "STALE_VERSION");
-    if (op === "resendInvite") {
-      if (!u.pending) fail(409, "INVITE_NOT_PENDING");
+    if (op === "resendInvite" || op === "resetToken") {
+      if (op === "resendInvite" && !u.pending) fail(409, "INVITE_NOT_PENDING");
+      if (op === "resetToken" && !u.active) fail(409, "INACTIVE");
       sql("UPDATE users SET version=version+1,updated_at=? WHERE id=?").run(
         now,
         u.id,
       );
-      return invitation(u.id, u.public_id);
+      return issueForEmail(
+        u.id,
+        u.public_id,
+        op === "resetToken" ? "reset" : "invite",
+      );
     }
     if (op === "changeSpecialty") {
       if (body.specialty && !specialties[u.domain].includes(body.specialty))
@@ -123,10 +128,6 @@ export function admin({
       return userDto(
         one(userSelect + " AND public_id=$id", { id: params.user }),
       );
-    }
-    if (op === "resetToken") {
-      if (!u.active) fail(409, "INACTIVE");
-      return issue(u.id, u.public_id, "reset");
     }
     if (op === "changeRole" && roleDomain(body.role) !== u.domain)
       fail(409, "DOMAIN_ROLE_LOCKED");
@@ -176,11 +177,7 @@ export function admin({
     audit(u.public_id);
     return userDto(one(userSelect + " AND public_id=$id", { id: params.user }));
   });
-  function invitation(uid, id) {
-    const { email } = sql("SELECT email FROM users WHERE id=?").get(uid);
-    return { ...issue(uid, id, "invite"), email };
-  }
-  function issue(uid, id, purpose) {
+  function issueForEmail(uid, id, purpose) {
     const raw = token(),
       expiresAt = now + 3600000;
     sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose=?").run(
@@ -194,6 +191,7 @@ export function admin({
       expiresAt,
     );
     audit(id);
-    return { id, token: raw, expiresAt };
+    const { email } = sql("SELECT email FROM users WHERE id=?").get(uid);
+    return { id, email, token: raw, expiresAt };
   }
 }

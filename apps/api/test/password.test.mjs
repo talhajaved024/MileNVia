@@ -24,8 +24,8 @@ test("password changes require the current password, revoke the caller's session
   const identities = (headers) =>
     app.inject({ url: "/api/v1/auth/me", headers });
   for (const account of Object.values(accounts)) {
-    const headers = await login(app, account),
-      other = await login(app, account);
+    const other = await login(app, account),
+      headers = await login(app, account);
     const payload = {
       currentPassword: account.password,
       newPassword: token().slice(0, 10),
@@ -65,7 +65,10 @@ test("password changes require the current password, revoke the caller's session
         .code,
       "INVALID_CURRENT_PASSWORD",
     );
-    assert.equal((await identities(other)).statusCode, 200);
+    assert.equal(
+      (await identities(other)).json().error.code,
+      "SESSION_REPLACED",
+    );
     const changed = await change(payload);
     assert.equal(changed.statusCode, 200, changed.body);
     assert.deepEqual(changed.json(), { ok: true });

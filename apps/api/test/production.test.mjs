@@ -174,7 +174,11 @@ test(
       Buffer.from(bits.match(/.{8}/g).map((s) => parseInt(s, 2))),
       Math.floor(Date.now() / 30000),
     );
-    await login(numericCode, 200);
+    const latest = await login(numericCode, 200);
     await login(numericCode, 401);
+    assert.equal(
+      (await fetch(base + "/auth/me", { headers: latest })).status,
+      200,
+    );
   },
 );

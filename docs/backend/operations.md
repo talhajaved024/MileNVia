@@ -4,7 +4,7 @@ Use one API instance, local SSD storage, Node 26.13.x and a reverse proxy. Keep 
 
 Copy .env.example to a mode-0600 .env file. Set DOMAIN to the real hostname and SESSION_SECRET to at least 32 random bytes encoded as text. Retain an encrypted copy of the secret for recovering enrolled TOTP credentials. Configure DNS and inbound TCP 80/443 for Caddy. Keep the API network private. Match the proxy address in compose if changing its subnet. The Caddy configuration terminates TLS and serves the web build.
 
-### Gmail invitation delivery
+### Gmail invitation and password reset delivery
 
 Set `GMAIL_USER` to the dedicated sending mailbox and `GMAIL_APP_PASSWORD` to a Google App Password for that mailbox in the private API environment. Enable 2-Step Verification on the account to create an App Password. Some organization policies restrict this option. Keep the credential out of chat, the web build and source control. [Google account setup](https://support.google.com/accounts/answer/185833)
 
@@ -13,6 +13,12 @@ Compose reads the private root `.env`. Set `DOMAIN` to the hostname invitees can
 For a local integration run, supply `ORIGIN` as the browser origin accessible to the test recipient and restart `npm run dev`, which loads the root `.env`. A localhost link only works on the machine running the web app. The dev API maintains its own signing secret under `PM_DEV_DIR` (default `.local/dev/session-secret`). The root `SESSION_SECRET` can stay empty for local development. Production Compose requires it for sessions. Both Gmail settings blank select manual sharing. An incomplete production configuration stops startup. Development allows staging the sender address first and prints a reminder until its password is supplied.
 
 Gmail acceptance records the SMTP server's acknowledgment. If delivery is unconfirmed, check the mailbox credential and outbound connection, then use the CEO's resend action. Resending rotates the token immediately, even when the new delivery is unconfirmed. A CEO can resend to an existing pending user. For live evidence, use an authorized test mailbox, verify receipt and redeem once. Exclude links and credentials from screenshots and logs.
+
+CEO-issued password resets use the same Gmail settings and the registered address. A new reset invalidates an earlier reset. The existing password and session remain usable until someone redeems the new link. A completed reset revokes the active session.
+
+### Upgrade to single-session login
+
+Apply migration 014 with the normal offline upgrade and backup procedure. For an account with multiple valid sessions, the upgrade keeps the most recent login and signs out the older sessions. Idle-expired and absolute-expired sessions are removed. A unique index enforces one active session row per account. Replacement notices use only the hash of a displaced token until its original absolute expiry. Housekeeping removes expired notice records in indexed batches. Clients can show the sign-out reason after an API request or stream check, including after the API restarts.
 
 ### Installation
 

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, access, unlink } from "node:fs/promises";
 import { receive, readObject } from "./files.mjs";
-import { gmailInviteSender } from "./invite-mail.mjs";
+import { gmailAccountLinkSender } from "./invite-mail.mjs";
 import { startJobs } from "./jobs.mjs";
 import Fastify, { LogController } from "fastify";
 import { readFileSync } from "node:fs";
@@ -51,7 +51,7 @@ export async function build({
   production = false,
   logger = false,
   trustedProxy = false,
-  sendInvite = null,
+  sendAccountLink = null,
   uploads = join(dirname(file), "uploads"),
   backups = join(dirname(file), "backups"),
   results = join(dirname(file), "results"),
@@ -151,7 +151,10 @@ export async function build({
     return reply.code(status).send({
       error: {
         code,
-        message: code.replaceAll("_", " ").toLowerCase(),
+        message:
+          code === "SESSION_REPLACED"
+            ? "You were signed out because your account was signed in somewhere else."
+            : code.replaceAll("_", " ").toLowerCase(),
         details,
       },
       requestId: req.id,
@@ -234,6 +237,16 @@ export async function build({
               .map((s) => s.trim().split("=")),
           );
           const session = hash(cookies.pm_session ?? "");
+          if (operation.security.length) {
+            const expected =
+              req.headers["x-session-instance"] ??
+              (id === "events" ? req.query.sessionInstance : undefined);
+            if (
+              expected !== undefined &&
+              !equal(expected, mac(secret, "instance:" + session))
+            )
+              fail(401, "SESSION_REPLACED");
+          }
           if (id === "csrf") {
             const nonce = token();
             reply.header("set-cookie", cookie("pm_pre", nonce, 600));
@@ -281,7 +294,7 @@ export async function build({
               if (!valid || !row) fail(401, "UNAUTHENTICATED");
               const raw = token(),
                 session = hash(raw);
-              await db.call("issue", {
+              const identity = await db.call("issue", {
                 user: row.public_id,
                 verifiedHash: stored,
                 otp: req.body.otp,
@@ -292,7 +305,7 @@ export async function build({
                 cookie("pm_session", raw, 43200),
                 cookie("pm_pre", "", 0),
               ]);
-              return db.call("me", { session });
+              return identity;
             } finally {
               hashing--;
             }
@@ -427,7 +440,9 @@ export async function build({
                   }
                 }
                 if (!events.length) out.write(": heartbeat\n\n");
-              } catch {
+              } catch (error) {
+                if (error.code === "SESSION_REPLACED" && !out.destroyed)
+                  out.write("event: session.replaced\ndata: {}\n\n");
                 out.end();
               } finally {
                 busy = false;
@@ -449,6 +464,9 @@ export async function build({
               !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key))
           )
             fail(400, "INVALID_KEY");
+          const issuesAccountLink =
+            id === "invite" || id === "resendInvite" || id === "resetToken";
+          if (issuesAccountLink) throttle("account-link:" + session, 20);
           const result = await db.call(id, {
             session,
             params: req.params,
@@ -457,24 +475,28 @@ export async function build({
             key,
             requestId: req.id,
           });
-          if (id === "invite" || id === "resendInvite") {
-            const { email, ...invite } = result;
+          if (issuesAccountLink) {
+            const { email, ...accountLink } = result;
             let delivery = "manual";
-            if (sendInvite) {
+            if (sendAccountLink) {
               const link = new URL("/redeem", origin);
-              link.searchParams.set("token", invite.token);
+              link.searchParams.set("token", accountLink.token);
               try {
-                await sendInvite(email, link.href);
+                await sendAccountLink(
+                  email,
+                  link.href,
+                  id === "resetToken" ? "reset" : "invite",
+                );
                 delivery = "accepted";
               } catch {
                 req.log.warn(
                   { requestId: req.id },
-                  "Gmail invite acceptance unconfirmed",
+                  "Account email acceptance unconfirmed",
                 );
                 delivery = "unconfirmed";
               }
             }
-            return { ...invite, delivery };
+            return { ...accountLink, delivery };
           }
           if (id === "logout")
             reply.header("set-cookie", cookie("pm_session", "", 0));
@@ -496,7 +518,7 @@ if (
     origin: process.env.ORIGIN,
     production,
     logger: true,
-    sendInvite: gmailInviteSender(process.env),
+    sendAccountLink: gmailAccountLinkSender(process.env),
     uploads: process.env.UPLOADS_DIR,
     backups: process.env.BACKUPS_DIR,
     results: process.env.RESULTS_DIR,

@@ -23,6 +23,7 @@ export function housekeeping(db, op, args) {
   transaction(db, () => {
     for (const [table, condition] of [
       ["sessions", "idle_until<=?"],
+      ["replaced_sessions", "expires_at<=?"],
       ["pending_mfa", "expires_at<=?"],
       ["auth_tokens", "expires_at<=?"],
       ["idempotency_keys", "expires_at<=?"],

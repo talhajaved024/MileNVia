@@ -8,14 +8,18 @@ import { build } from "../server.mjs";
 import { database } from "../database.ts";
 import { seed } from "../accounts.mjs";
 import { token } from "../security.ts";
-import { gmailInviteSender } from "../invite-mail.mjs";
+import { gmailAccountLinkSender } from "../invite-mail.mjs";
 import { login, origin } from "./login.mjs";
 import { contractResponse } from "./conformance.mjs";
 
 test("Gmail requires a complete sender configuration", () => {
-  assert.equal(gmailInviteSender({}), null);
-  assert.throws(() => gmailInviteSender({ GMAIL_USER: "sender@example.test" }));
-  assert.throws(() => gmailInviteSender({ GMAIL_APP_PASSWORD: "example" }));
+  assert.equal(gmailAccountLinkSender({}), null);
+  assert.throws(() =>
+    gmailAccountLinkSender({ GMAIL_USER: "sender@example.test" }),
+  );
+  assert.throws(() =>
+    gmailAccountLinkSender({ GMAIL_APP_PASSWORD: "example" }),
+  );
 });
 
 test("Gmail SMTP uses TLS, the dedicated sender and one recipient", async (t) => {
@@ -26,7 +30,7 @@ test("Gmail SMTP uses TLS, the dedicated sender and one recipient", async (t) =>
       return { accepted: [mail.to.address] };
     },
   }));
-  const send = gmailInviteSender({
+  const send = gmailAccountLinkSender({
     GMAIL_USER: "team@example.test",
     GMAIL_APP_PASSWORD: "fixture",
   });
@@ -38,6 +42,10 @@ test("Gmail SMTP uses TLS, the dedicated sender and one recipient", async (t) =>
   assert.equal(options.secure, true);
   assert.equal(message.from.address, options.auth.user);
   assert.deepEqual(message.to, { name: "", address: "member@example.test" });
+  assert.ok(message.text.includes(link));
+  await send("member@example.test", link, "reset");
+  assert.match(message.subject, /reset/i);
+  assert.match(message.text, /password reset/);
   assert.ok(message.text.includes(link));
 });
 
@@ -51,8 +59,8 @@ test("CEO invites and resends use the persisted mailbox and redeem only the newe
     file,
     secret: token(),
     origin,
-    sendInvite: async (email, link) => {
-      mailbox.push({ email, link });
+    sendAccountLink: async (email, link, purpose) => {
+      mailbox.push({ email, link, purpose });
       if (mailbox.length === 1) throw Error("SMTP unavailable");
     },
   });
@@ -116,4 +124,41 @@ test("CEO invites and resends use the persisted mailbox and redeem only the newe
   await post("/auth/redeem", { token: second.token, password }, 400, auth);
   await post(path, { expectedVersion: 3 }, 409);
   assert.equal(mailbox.length, 2);
+  const resetPath = "/users/" + first.id + "/password-reset";
+  const signedIn = await login(app, { email: saved, password });
+  const manager = await login(app, accounts.manager);
+  await post(resetPath, { expectedVersion: 3 }, 403, manager);
+  await post(
+    resetPath,
+    { expectedVersion: 3, email: "other@example.test" },
+    400,
+  );
+  const reset = await post(resetPath, { expectedVersion: 3 });
+  assert.equal(reset.delivery, "accepted");
+  await post(resetPath, { expectedVersion: 3 }, 409);
+  assert.equal(mailbox.length, 3);
+  assert.deepEqual(mailbox[2], {
+    email: saved,
+    purpose: "reset",
+    link: origin + "/redeem?token=" + reset.token,
+  });
+  const replacementPassword = token();
+  await post(
+    "/auth/redeem",
+    { token: reset.token, password: replacementPassword },
+    200,
+    auth,
+  );
+  await post(
+    "/auth/redeem",
+    { token: reset.token, password: replacementPassword },
+    400,
+    auth,
+  );
+  assert.equal(
+    (await app.inject({ url: "/api/v1/auth/me", headers: signedIn }))
+      .statusCode,
+    401,
+  );
+  await login(app, { email: saved, password: replacementPassword });
 });

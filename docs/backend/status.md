@@ -1,6 +1,13 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-10. The backend lives in `apps/api`. Shared contract 0.12.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-10. The backend lives in `apps/api`. Shared contract 0.13.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## BE-AUTH-04 / Password reset delivery and one active session per account
+
+- PASS. Contract 0.13.0 and generated types are published locally at `e176b2b`. `npm run contracts:check`, `npm run typecheck`, `npm run typecheck --workspace @pm/web` and `npm run lint` passed.
+- PASS. The 20-test API/SQLite suite covers simultaneous logins, password and MFA failures, cookie-sharing tabs, replacement notices on open SSE, stale logout, account isolation, idle timeout, populated migration and reset email delivery to the saved address through a test transport. Replacement lookup, login cleanup and expiry cleanup use indexed searches under `EXPLAIN QUERY PLAN`.
+- PASS. Local `npm run bench` with migration 014 and 50 sessions. The 900-second mixed-role run completed 214,974 reads and 53,749 writes, with read/write p95 of 159.743/162.815 ms. The final 60-second manager run completed 19,539 reads and 4,885 writes, with p95 of 53.791/54.879 ms. Both runs overlapped on the Windows development host, reported zero workload errors, passed SQLite integrity and saw one setup login throttle each.
+- NOT RUN. Actual reset delivery to an authorized test inbox, Claude's browser integration, migration on the target installation and human release review. Browser work includes same-profile tab binding, sign-out notices and reset delivery feedback. [Claude handoff](api-handoff.md)
 
 ## BE-INV-01 / Gmail invitations
 

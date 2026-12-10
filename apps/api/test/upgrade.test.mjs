@@ -118,3 +118,41 @@ test("upgrade populated marketing tracker preserves ownership and recovers only 
   );
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
+
+test("single-session migration keeps the latest live login per account", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const dir = new URL("../../../db/migrations/", import.meta.url);
+    db.exec("PRAGMA foreign_keys=ON");
+    for (const name of readdirSync(dir)
+      .sort()
+      .filter((name) => name < "014"))
+      db.exec(readFileSync(new URL(name, dir), "utf8"));
+    db.exec(
+      "INSERT INTO users(public_id,email,name,role,password_hash,updated_at) VALUES('one','one@example.test','One','junior','fixture',0),('two','two@example.test','Two','senior','fixture',0)",
+    );
+    const add = db.prepare("INSERT INTO sessions VALUES(?,?,?,?)");
+    const expiry = Date.now() + 86400000;
+    add.run("older", 1, expiry, expiry);
+    add.run("latest", 1, expiry, expiry);
+    add.run("expired", 1, 0, expiry + 1);
+    add.run("isolated", 2, expiry, expiry);
+    db.exec(readFileSync(new URL("014-single-session.sql", dir), "utf8"));
+    assert.deepEqual(
+      db
+        .prepare("SELECT token_hash FROM sessions ORDER BY user_id")
+        .all()
+        .map((row) => row.token_hash),
+      ["latest", "isolated"],
+    );
+    assert.equal(
+      db
+        .prepare("SELECT group_concat(token_hash) ids FROM replaced_sessions")
+        .get().ids,
+      "older",
+    );
+    assert.throws(() => add.run("another", 1, expiry, expiry), /UNIQUE/);
+  } finally {
+    db.close();
+  }
+});
