@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
+# Deploys the newest CI-verified revision. CI (.github/workflows/verify.yml, job "promote") moves the `production`
+# branch to a main commit only after every verification job passed, so this never builds an unverified commit.
 set -euo pipefail
+if [[ $# -gt 1 || (${1:-} != "" && ${1:-} != "--retry") ]]; then
+  echo "Usage: milenvia-update [--retry]" >&2
+  exit 2
+fi
 cd /opt/milenvia
 umask 077
 exec 9>.update.lock
 flock -n 9 || exit 0
 
-git -C repo fetch --quiet origin main
-target=$(git -C repo rev-parse 'FETCH_HEAD^{commit}')
-if [[ $# -gt 1 || (${1:-} != "" && ${1:-} != "--retry") ]]; then
-  echo "Usage: milenvia-update [--retry]" >&2
-  exit 2
+branch=${PM_DEPLOY_BRANCH:-production}
+domain=$(sed -n 's/^DOMAIN=//p' .env | tail -n 1)
+if [[ -z $domain ]]; then
+  echo "Set DOMAIN in /opt/milenvia/.env." >&2
+  exit 1
 fi
+
+git -C repo fetch --quiet origin "$branch"
+target=$(git -C repo rev-parse 'FETCH_HEAD^{commit}')
 current=$(cat .update-status 2>/dev/null || true)
 if [[ $current == "live $target" ]]; then exit 0; fi
 if [[ $current == "attempt $target" && ${1:-} != "--retry" ]]; then
@@ -26,6 +35,7 @@ status() {
   mv .update-status.tmp .update-status
 }
 status attempt
+echo "Deploying $target"
 git -C repo checkout --quiet --detach "$target"
 compose=(docker compose --env-file /opt/milenvia/.env -p milenvia -f repo/compose.yaml -f repo/infra/hostinger/compose.yaml)
 "${compose[@]}" config --quiet
@@ -36,10 +46,13 @@ compose=(docker compose --env-file /opt/milenvia/.env -p milenvia -f repo/compos
 "${compose[@]}" run --rm -T --no-deps api node apps/api/operator.mjs upgrade "/backups/pre-${target:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
 "${compose[@]}" up -d --no-build --wait --wait-timeout 90 api edge
 for attempt in {1..20}; do
-  if curl -fsS --max-time 4 -H 'Host: pm.brandmatrix.com' http://127.0.0.1:8082/api/v1/health/ready |
+  if curl -fsS --max-time 4 -H "Host: $domain" http://127.0.0.1:8082/api/v1/health/ready |
       python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' &&
-      curl -fsS --max-time 4 -H 'Host: pm.brandmatrix.com' http://127.0.0.1:8082/ | grep -iq '</html>'; then
+      curl -fsS --max-time 4 -H "Host: $domain" http://127.0.0.1:8082/ | grep -iq '</html>'; then
     status live
+    # Keep the 10 newest pre-upgrade snapshots; every deployment adds one.
+    "${compose[@]}" exec -T api sh -c 'cd /backups && ls -1d pre-* 2>/dev/null | sort -t- -k3 | head -n -10 | xargs -r rm -rf --' || true
+    docker image prune -f --filter "label=com.docker.compose.project=milenvia" >/dev/null || true
     echo "Healthy PM revision $target"
     exit 0
   fi

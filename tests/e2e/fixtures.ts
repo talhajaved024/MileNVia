@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { type APIRequestContext, expect, request } from '@playwright/test';
+import { type APIRequestContext, expect, request, test } from '@playwright/test';
 
 /**
  * Seeded role logins; contract 0.8.0 adds `team_lead`, 0.9.0 the two marketing roles, 0.11.0 the marketing department
@@ -53,7 +53,14 @@ async function reserve(key: string, max: number): Promise<void> {
   const now = Date.now();
   const recent = (ledger.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
   if (recent.length >= max) {
-    await new Promise((resolve) => setTimeout(resolve, WINDOW_MS - (now - (recent[0] ?? now))));
+    const wait = WINDOW_MS - (now - (recent[0] ?? now));
+    // Waiting for the server's window is not the test being slow: extend this test's time limit by the wait.
+    try {
+      test.info().setTimeout(test.info().timeout + wait);
+    } catch {
+      /* outside a running test (global setup): no limit to extend */
+    }
+    await new Promise((resolve) => setTimeout(resolve, wait));
     return reserve(key, max);
   }
   recent.push(now);

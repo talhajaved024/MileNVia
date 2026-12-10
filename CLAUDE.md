@@ -13,6 +13,10 @@ frontend performance.
 |---|---|
 | `apps/web/**`, `tests/e2e/**`, `docs/frontend/**`, `CLAUDE.md` | `apps/api/**`, `db/**`, `packages/contracts/**`, `infra/**`, `scripts/**` (root), `docs/backend/**`, `AGENTS.md`, `compose.yaml`, root `package.json`, root lockfile, CI, `.env.example`, root README |
 
+- **Production deployment (owner decision, 2026-12-10):** the human owner put Claude Code in charge of the whole app's
+  production deployment to the shared Hostinger VPS (`https://pm.brandmatrix.net`). For that work Claude Code also writes
+  `infra/**`, `compose.yaml`, `.github/workflows/**` and `docs/backend/hostinger.md`. API/database behaviour changes still
+  go to Codex through `handoff-requests.md` unless they block the release.
 - OpenAI Codex owns the Node.js API, SQLite, migrations, security, the OpenAPI contract and generated types.
 - `packages/contracts` is **read-only**. Never hand-edit generated types.
 - Never access SQLite directly, never duplicate server authorization, never simulate a missing endpoint.

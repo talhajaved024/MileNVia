@@ -43,11 +43,12 @@ jobs:
       - name: Exercise the shared VPS proxy layout
         shell: bash
         env:
-          DOMAIN: pm.brandmatrix.com
+          DOMAIN: pm.brandmatrix.net
           SESSION_SECRET: isolated-ci-config-validation-only
         run: |
           set -euo pipefail
           bash -n infra/hostinger/update.sh
+          bash -n infra/hostinger/backup.sh
           pm=(docker compose -p pm-hostinger-ci -f compose.yaml -f infra/hostinger/compose.yaml)
           "${pm[@]}" config --quiet
           trap '"${pm[@]}" down --volumes --remove-orphans' EXIT
@@ -55,5 +56,37 @@ jobs:
           "${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs init
           "${pm[@]}" up -d --no-build --wait --wait-timeout 90
           test "$("${pm[@]}" port edge 80)" = "127.0.0.1:8082"
-          curl -fsS --retry 8 --retry-connrefused -H 'Host: pm.brandmatrix.com' http://127.0.0.1:8082/api/v1/health/ready | jq -e '.ok == true'
-          curl -fsS -H 'Host: pm.brandmatrix.com' http://127.0.0.1:8082/projects | grep -i '</html>'
+          host='Host: pm.brandmatrix.net'
+          curl -fsS --retry 8 --retry-connrefused -H "$host" http://127.0.0.1:8082/api/v1/health/ready | jq -e '.ok == true'
+          page=$(curl -fsS -D headers.txt -H "$host" http://127.0.0.1:8082/projects)
+          grep -qi '</html>' <<<"$page"
+          grep -qi '^cache-control: no-cache' headers.txt
+          asset=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -n 1)
+          curl -fsS -D asset.txt -o /dev/null -H "$host" "http://127.0.0.1:8082$asset"
+          grep -qi '^cache-control: public, max-age=31536000, immutable' asset.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$host" http://127.0.0.1:8082/assets/missing-previous-release.js)" = 404
+  # Moves the `production` branch to this main commit once every job above passed. The VPS updater
+  # (infra/hostinger/update.sh) deploys only `production`, so an unverified commit never reaches users.
+  promote:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, deployment]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: promote-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fast-forward production
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git fetch --quiet origin production 2>/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "production already contains $GITHUB_SHA"
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/production"

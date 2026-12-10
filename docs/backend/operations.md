@@ -1,6 +1,6 @@
 # Linux operator guide
 
-For pm.brandmatrix.com on the VPS shared with Whatix, use the [Hostinger deployment runbook](hostinger.md).
+For pm.brandmatrix.net on the VPS shared with Whatix, use the [Hostinger deployment runbook](hostinger.md).
 
 Use one API instance, local SSD storage, Node 26.13.x and a reverse proxy. Keep database, uploads and backup directories private to the service account. SQLite foreign keys, WAL, FULL synchronous mode, a 250 ms busy timeout and checksum-verified migrations apply per connection. Ordinary API startup verifies migration state. Startup refuses an older or unknown schema. Scale reads only after profiling. Multiple writer hosts require a different database architecture.
 

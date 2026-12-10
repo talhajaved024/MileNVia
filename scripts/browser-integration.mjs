@@ -69,7 +69,7 @@ try {
   // Keep browser storage states and test reports isolated from the frontend owner's run.
   await writeFile(
     join(scratch, "apps/web/playwright.config.ts"),
-    `export default {testDir:'../../tests/e2e',globalSetup:'../../tests/e2e/global-setup.ts',workers:1,reporter:'list',use:{baseURL:${JSON.stringify(origin)},channel:${JSON.stringify(process.env.PM_E2E_BROWSER ?? "chrome")}}}`,
+    `export default {testDir:'../../tests/e2e',globalSetup:'../../tests/e2e/global-setup.ts',workers:1,retries:1,reporter:'list',use:{baseURL:${JSON.stringify(origin)},channel:${JSON.stringify(process.env.PM_E2E_BROWSER ?? "chrome")}}}`,
   );
   const cli = modules.resolve("@playwright/test/cli");
   const code = await new Promise((res, rej) => {

@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly MileNVia backup
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+Persistent=true
+RandomizedDelaySec=10min
+Unit=milenvia-backup.service
+
+[Install]
+WantedBy=timers.target

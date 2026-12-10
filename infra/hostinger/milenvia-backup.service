@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly MileNVia database and uploads snapshot
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/milenvia
+ExecStart=/usr/local/sbin/milenvia-backup
+UMask=0077
+TimeoutStartSec=45min

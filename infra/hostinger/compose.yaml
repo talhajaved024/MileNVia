@@ -1,7 +1,8 @@
+# Shared Hostinger VPS: host Nginx terminates TLS and forwards to this loopback-only port.
 services:
   edge:
     environment:
-      DOMAIN: http://pm.brandmatrix.com:80
+      DOMAIN: http://${DOMAIN:?Set DOMAIN}:80
       EDGE_TRUSTED_PROXY: 172.29.65.1/32
     ports: !override
       - "127.0.0.1:8082:80"
