@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "servers": [
     {
@@ -1781,7 +1781,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Invite"
+                  "$ref": "#/components/schemas/InvitationDelivery"
                 }
               }
             }
@@ -6892,6 +6892,79 @@
           }
         }
       }
+    },
+    "/users/{user}/resend-invite": {
+      "post": {
+        "operationId": "resendInvite",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationDelivery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expectedVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7620,6 +7693,9 @@
           },
           "domain": {
             "$ref": "#/components/schemas/AccountDomain"
+          },
+          "canResendInvite": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9383,6 +9459,40 @@
           "byStatus",
           "total",
           "unassigned"
+        ],
+        "additionalProperties": false
+      },
+      "InvitationDelivery": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "unconfirmed",
+              "manual"
+            ],
+            "description": "Gmail accepted the message, delivery could not be confirmed, or mail is unconfigured."
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "expiresAt",
+          "delivery"
         ],
         "additionalProperties": false
       }
