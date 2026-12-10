@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { apiAs, stateFile, uniqueKey } from './fixtures';
+import { apiAs, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Real-API workflows for the 0.6.0 slices: board drag/keyboard moves, list filters + bulk transition,
@@ -232,6 +232,7 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await invite.getByLabel('Name').fill('Ivy Invitee');
   await invite.getByLabel('Email').fill(email);
   await invite.getByLabel('Role').selectOption({ label: 'Junior Developer' }); // 0.10.0: no default role
+  await reserveAccountLink();
   await invite.getByRole('button', { name: 'Create invitation' }).click();
   const link = await adminPage.getByRole('dialog', { name: 'Invitation link' }).locator('code').innerText();
   expect(link).toContain('/redeem?token=');
@@ -247,6 +248,7 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await expect(page.getByText(/at least 10 characters/i).first()).toBeVisible();
   await page.getByLabel('New password').fill(password);
   await page.getByLabel('Confirm password').fill(password);
+  await reserveRedeem();
   await page.getByRole('button', { name: 'Set password' }).click();
   await expect(page.getByText('Your password is set')).toBeVisible();
 

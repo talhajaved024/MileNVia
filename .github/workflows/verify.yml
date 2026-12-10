@@ -40,3 +40,20 @@ jobs:
         with:
           node-version: 26.13.0
       - run: node scripts/compose-smoke.mjs
+      - name: Exercise the shared VPS proxy layout
+        shell: bash
+        env:
+          DOMAIN: pm.brandmatrix.com
+          SESSION_SECRET: isolated-ci-config-validation-only
+        run: |
+          set -euo pipefail
+          bash -n infra/hostinger/update.sh
+          pm=(docker compose -p pm-hostinger-ci -f compose.yaml -f infra/hostinger/compose.yaml)
+          "${pm[@]}" config --quiet
+          trap '"${pm[@]}" down --volumes --remove-orphans' EXIT
+          "${pm[@]}" build api edge
+          "${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs init
+          "${pm[@]}" up -d --no-build --wait --wait-timeout 90
+          test "$("${pm[@]}" port edge 80)" = "127.0.0.1:8082"
+          curl -fsS --retry 8 --retry-connrefused -H 'Host: pm.brandmatrix.com' http://127.0.0.1:8082/api/v1/health/ready | jq -e '.ok == true'
+          curl -fsS -H 'Host: pm.brandmatrix.com' http://127.0.0.1:8082/projects | grep -i '</html>'

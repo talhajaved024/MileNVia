@@ -34,11 +34,36 @@ export async function apiAs(role: RoleName): Promise<{ ctx: APIRequestContext; c
   expect(me.status(), `session for ${role}`).toBe(200);
   const csrf = (await me.json()).csrfToken as string;
   const call = async (method: string, path: string, body?: unknown) => {
+    if (method === 'POST' && ACCOUNT_LINK.test(path)) await reserveAccountLink(role);
     const res = await ctx.fetch(`/api/v1${path}`, { method, headers: method === 'GET' ? {} : { 'X-CSRF-Token': csrf }, data: body });
     return { status: res.status(), json: await res.json().catch(() => null) };
   };
   return { ctx, csrf, call };
 }
+
+/*
+ * Server rate limits the suite must respect (apps/api/server.mjs `throttle`): redeem 10 a minute per IP, and
+ * invite/resend/password-reset ("account links", 0.13.0) 20 a minute per session. Every spec runs from one IP and
+ * shares one stored session per role, so bursts across spec files add up. The suite runs in a single worker; this
+ * module-level ledger waits before an action that would exceed a limit, instead of retrying after a 429.
+ */
+const ledger = new Map<string, number[]>();
+const WINDOW_MS = 61_000;
+async function reserve(key: string, max: number): Promise<void> {
+  const now = Date.now();
+  const recent = (ledger.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (recent.length >= max) {
+    await new Promise((resolve) => setTimeout(resolve, WINDOW_MS - (now - (recent[0] ?? now))));
+    return reserve(key, max);
+  }
+  recent.push(now);
+  ledger.set(key, recent);
+}
+/** Call before every request that reaches `POST /auth/redeem` (API or the Set password form). */
+export const reserveRedeem = () => reserve('redeem', 10);
+/** Call before every invite, resend or password reset a role's stored session sends (API or UI). */
+export const reserveAccountLink = (role: RoleName = 'ceo') => reserve(`account-link:${role}`, 20);
+const ACCOUNT_LINK = /^\/users\/(invite|[^/]+\/resend-invite|[^/]+\/password-reset)$/;
 
 export const uniqueKey = (prefix = 'E') => `${prefix}${Date.now().toString(36).toUpperCase().slice(-6)}`.slice(0, 10);
 

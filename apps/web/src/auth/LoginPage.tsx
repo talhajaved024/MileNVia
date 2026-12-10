@@ -1,14 +1,15 @@
 import { AlertCircle } from 'lucide-react';
-import { type FormEvent, useRef, useState } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import { describeError, isApiError } from '@/api/errors';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { describeError, isApiError, SESSION_REPLACED_MESSAGE } from '@/api/errors';
+import { sessionInstance } from '@/api/session-instance';
 import { Button } from '@/design-system/button';
 import { Field, Input } from '@/design-system/field';
 import { Spinner } from '@/design-system/spinner';
 import { APP_SLOGAN, Logo } from '@/layout/Logo';
 import { AuthBackdrop } from './AuthBackdrop';
 import { useGlassTilt } from './glass';
-import { useLogin, useSession } from './session';
+import { clearSignOutDestination, useLogin, useSession } from './session';
 
 /** Only same-app relative paths are accepted as post-login destinations (no open redirects). */
 export function safeNext(raw: string | null): string {
@@ -32,8 +33,14 @@ export function LoginPage() {
   const emailRef = useRef<HTMLInputElement>(null);
   const redeemed = params.get('redeemed') === '1';
   const passwordChanged = params.get('notice') === 'password-changed';
+  // 0.13.0: "Sign in again" shows the form in a tab that still has a session; a failed attempt leaves it intact.
+  const reauth = params.get('reauth') === '1';
+  // Read once per mount: the displaced state persists across refreshes until an explicit login clears it.
+  const [replaced] = useState(() => sessionInstance.isDisplaced());
+  useEffect(() => clearSignOutDestination(), []);
 
-  if (session.data) return <Navigate to={next} replace />;
+  if (session.data && !reauth) return <Navigate to={next} replace />;
+  const signedInAs = reauth ? session.data?.name : undefined;
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -87,6 +94,12 @@ export function LoginPage() {
         <div ref={cardRef} className="glass-card p-7 sm:p-9">
           <h1 className="text-2xl font-semibold tracking-[-0.01em]">{challenge ? 'Two-factor verification' : 'Sign in'}</h1>
           <p className="mt-1 text-base text-muted">{challenge ? 'Enter the 6-digit code from your authenticator app, or one of your recovery codes.' : 'Use the account your administrator invited.'}</p>
+          {replaced && !signedInAs && !challenge ? <p role="alert" className="mt-4 rounded-md bg-warning-soft px-3 py-2.5 text-sm">{SESSION_REPLACED_MESSAGE}</p> : null}
+          {signedInAs && !challenge ? (
+            <p role="status" className="mt-4 rounded-md bg-info-soft px-3 py-2.5 text-sm">
+              You are signed in as {signedInAs}. Signing in here ends your other sessions of this account, including other tabs. <Link to={next} className="font-medium underline underline-offset-2">Stay signed in</Link>
+            </p>
+          ) : null}
           {redeemed && !challenge ? <p role="status" className="mt-4 rounded-md bg-success-soft px-3 py-2.5 text-sm">Your password is set. Sign in to continue.</p> : null}
           {passwordChanged && !challenge ? <p role="status" className="mt-4 rounded-md bg-success-soft px-3 py-2.5 text-sm">Your password was changed and you were signed out on every device. Sign in with your new password.</p> : null}
           {session.isPending ? (

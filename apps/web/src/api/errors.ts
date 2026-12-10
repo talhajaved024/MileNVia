@@ -119,6 +119,9 @@ function humanField(field: string): string {
  * Code-specific copy from the 0.6.0 error catalog (docs/backend/api-handoff.md "Error codes"). Codes not listed
  * fall back to the status-class copy below.
  */
+/** Shown on sign-in after `401 SESSION_REPLACED` or the SSE `session.replaced` event (contract 0.13.0). */
+export const SESSION_REPLACED_MESSAGE = 'You were signed out because your account was signed in somewhere else.';
+
 const CODE_COPY: Record<string, { title: string; message: string }> = {
   MFA_REQUIRED: { title: 'Verification code required', message: 'Enter the 6-digit code from your authenticator app.' },
   INVALID_TOKEN: { title: 'Link expired or used', message: 'This link is no longer valid. Ask an administrator for a new one.' },
@@ -166,6 +169,8 @@ const CODE_COPY: Record<string, { title: string; message: string }> = {
   INVALID_LINK: { title: 'Link not accepted', message: 'Enter a full web address that starts with http:// or https://.' },
   INVALID_SPECIALTY: { title: 'Specialty not allowed', message: 'Choose a specialty from this person’s department, or none.' },
   DOMAIN_ROLE_MISMATCH: { title: 'Role not in this department', message: 'Choose one of the selected department’s roles.' },
+  // One live session per account (contract 0.13.0, BE-AUTH-04).
+  SESSION_REPLACED: { title: 'Signed out', message: SESSION_REPLACED_MESSAGE },
   // Invitations (contract 0.12.0, BE-INV-01).
   INVITE_NOT_PENDING: { title: 'Invitation no longer pending', message: 'This person has already set a password or their account changed. The latest details are loaded.' },
   DOMAIN_ROLE_LOCKED: { title: 'Department is permanent', message: 'A person’s department cannot change, so their role can only change within it. Invite them again for another department.' },

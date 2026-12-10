@@ -4,7 +4,7 @@
  * server; capability flags only shape the UI.
  */
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, csrf } from './client';
+import { api } from './client';
 import type { AccountDomain, Department, Identity, NotificationPage, Preferences, Role, Specialty, User, UserPage } from './contract';
 import { isApiError } from './errors';
 import { qk } from './query-keys';
@@ -100,10 +100,9 @@ export function useConfirmMfa() {
 export function useRedeem() {
   return useMutation({
     mutationFn: async (body: { token: string; password: string }) => {
-      // Pre-session CSRF bootstrap (same as login), then redeem.
+      // Pre-session CSRF bootstrap (same as login), scoped to this request so a signed-in tab keeps its token.
       const pre = await api.get('/auth/csrf', {});
-      csrf.set(pre.csrfToken);
-      return api.post('/auth/redeem', { body });
+      return api.post('/auth/redeem', { body, csrfToken: pre.csrfToken });
     },
   });
 }
@@ -173,9 +172,16 @@ export function useUserActions() {
     onSuccess: patch,
     onError,
   });
-  const resetLink = useMutation({
+  /**
+   * CEO-only password reset email (0.13.0, BE-AUTH-04): the server mails the registered address and reports delivery
+   * like invitations. The user's version advances, so People is reloaded; a repeat replaces the previous link.
+   */
+  const resetPassword = useMutation({
     mutationFn: (user: User) => api.post('/users/{user}/password-reset', { path: { user: user.id }, body: { expectedVersion: user.version } }),
-    onError,
+    onSuccess: reload,
+    onError: (error) => {
+      if (isApiError(error, 'conflict') || isApiError(error, 'network')) void reload();
+    },
   });
   /** Set or clear (`null`) the primary specialty, independently of the role (contract 0.8.0 `changeSpecialty`). */
   const changeSpecialty = useMutation({
@@ -184,7 +190,7 @@ export function useUserActions() {
     onSuccess: patch,
     onError,
   });
-  return { changeRole, changeSpecialty, deactivate, resetLink, resendInvite };
+  return { changeRole, changeSpecialty, deactivate, resetPassword, resendInvite };
 }
 
 export function useAudit(enabled: boolean) {

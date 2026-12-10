@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
-import { apiAs, BASE, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { apiAs, BASE, reserveAccountLink, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.8.0 browser acceptance (docs/backend/api-handoff.md, "Team Lead, staffing and specialties"), through the
@@ -36,6 +36,7 @@ const email = (label: string) => `${label}-${run.toLowerCase()}-${Math.random().
 async function redeem(token: string) {
   const anon = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const { csrfToken } = await (await anon.get('/api/v1/auth/csrf')).json();
+  await reserveRedeem();
   const res = await anon.post('/api/v1/auth/redeem', { headers: { 'X-CSRF-Token': csrfToken }, data: { token, password: PASSWORD } });
   expect(res.ok(), 'redeem invitation').toBe(true);
   await anon.dispose();
@@ -96,6 +97,7 @@ test('CEO invites with a specialty, edits and clears it; role and specialty disp
   await dialog.getByLabel('Role').selectOption({ label: 'Senior Developer' });
   await dialog.getByLabel('Primary specialty').selectOption({ label: 'Database Administrator' });
   await expectAxeClean(page);
+  await reserveAccountLink();
   await dialog.getByRole('button', { name: 'Create invitation' }).click();
   const link = page.getByRole('dialog', { name: 'Invitation link' });
   const url = new URL((await link.locator('code').textContent()) ?? '');

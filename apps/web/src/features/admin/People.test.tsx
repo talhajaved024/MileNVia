@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { csrf } from '@/api/client';
@@ -335,5 +335,90 @@ describe('Invitation delivery and resend (0.12.0, BE-INV-01)', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Resend invitation' }));
     expect(await screen.findByText('Invitation not resent')).toBeInTheDocument();
     expect(confirm).toBeInTheDocument();
+  });
+});
+
+describe('Password reset email (0.13.0, BE-AUTH-04)', () => {
+  const delivery = (d: string) => json(200, { id: 'r1', token: 'reset-tok', expiresAt: Date.now() + 3.6e6, delivery: d });
+  const usersFetches = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path === '/users').length;
+
+  async function openReset() {
+    const software = await screen.findByRole('list', { name: 'Software Development people' });
+    fireEvent.pointerDown(within(software).getByRole('button', { name: 'Actions for Sam Senior' }), { button: 0, ctrlKey: false });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: /Create password reset link/ })).toBeNull();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Send password reset email/ }));
+    return screen.findByRole('alertdialog', { name: 'Send a password reset email to Sam Senior?' });
+  }
+
+  it('accepted: confirms by name, shows no link, sends the row version and reloads People (axe clean)', async () => {
+    const calls = stubApi({ write: () => delivery('accepted') });
+    renderPeople();
+    const confirm = await openReset();
+    expect(within(confirm).getByText(/any earlier reset link stops working/)).toBeInTheDocument();
+    await expectNoAxeViolations(confirm);
+    const before = usersFetches(calls);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Send reset email' }));
+    expect(await screen.findByText(/Gmail accepted the password reset email for Sam Senior\./)).toBeInTheDocument();
+    expect(screen.queryByText(/reset-tok/)).toBeNull(); // the one-time link never appears in a success message
+    const write = calls.find((c) => c.method === 'POST');
+    expect(write?.path).toBe('/users/s1/password-reset');
+    expect(write?.body).toEqual({ expectedVersion: 1 });
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+  });
+
+  it('unconfirmed: says the reset was created and keeps the link copyable; manual shows the sharing dialog', async () => {
+    let next = 'unconfirmed';
+    stubApi({ write: () => delivery(next) });
+    renderPeople();
+    fireEvent.click(within(await openReset()).getByRole('button', { name: 'Send reset email' }));
+    const unconfirmed = await screen.findByRole('dialog', { name: 'Email delivery not confirmed' });
+    expect(within(unconfirmed).getByText(/The password reset was created, but delivery of the email/)).toBeInTheDocument();
+    expect(within(unconfirmed).getByRole('button', { name: /Copy link/ })).toBeInTheDocument();
+    fireEvent.click(within(unconfirmed).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(unconfirmed).not.toBeInTheDocument());
+
+    next = 'manual';
+    fireEvent.click(within(await openReset()).getByRole('button', { name: 'Send reset email' }));
+    const manual = await screen.findByRole('dialog', { name: 'Password reset link for Sam Senior' });
+    expect(within(manual).getByText(/\/redeem\?token=reset-tok/)).toBeInTheDocument();
+  });
+
+  it('a stale row closes the confirmation, reloads People and asks for a new explicit action', async () => {
+    const calls = stubApi({ write: () => apiError(409, 'STALE_VERSION') });
+    renderPeople();
+    const confirm = await openReset();
+    const before = usersFetches(calls);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Send reset email' }));
+    expect(await screen.findByText('Sam Senior changed since this list loaded')).toBeInTheDocument();
+    expect(screen.getByText(/choose the action again/)).toBeInTheDocument();
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('429 honours Retry-After: the three account-link actions are disabled for that long', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stubApi({ write: () => new Response(JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'x', details: [] }, requestId: 'r' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '20' } }) });
+      renderPeople();
+      fireEvent.click(within(await openReset()).getByRole('button', { name: 'Send reset email' }));
+      expect(await screen.findByText('Wait 20 seconds before sending another invitation or reset.')).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+      const software = await screen.findByRole('list', { name: 'Software Development people' });
+      fireEvent.pointerDown(within(software).getByRole('button', { name: 'Actions for Sam Senior' }), { button: 0, ctrlKey: false });
+      expect(await screen.findByRole('menuitem', { name: /Send password reset email/ })).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(within(await screen.findByRole('dialog', { name: 'Invite a person' })).getByRole('button', { name: 'Create invitation' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+      fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(within(await screen.findByRole('dialog', { name: 'Invite a person' })).getByRole('button', { name: 'Create invitation' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

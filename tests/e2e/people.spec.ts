@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, request, test } from '@playwright/test';
-import { apiAs, BASE, stateFile, uniqueKey } from './fixtures';
+import { apiAs, BASE, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.10.0 browser acceptance, BE-PEOPLE-02 (docs/backend/api-handoff.md), through the real UI and API on a
@@ -31,8 +31,9 @@ async function openTab(page: Page, label: 'Software Development' | 'Marketing') 
 async function redeem(token: string) {
   const anon = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const { csrfToken } = await (await anon.get('/api/v1/auth/csrf')).json();
+  await reserveRedeem();
   const res = await anon.post('/api/v1/auth/redeem', { headers: { 'X-CSRF-Token': csrfToken }, data: { token, password: PASSWORD } });
-  expect(res.ok(), 'redeem invitation').toBe(true);
+  expect(res.ok(), `redeem invitation ${res.status()} ${await res.text()}`).toBe(true);
   await anon.dispose();
 }
 
@@ -45,6 +46,7 @@ async function inviteThroughUi(page: Page, fill: (dialog: Locator) => Promise<vo
   await page.getByRole('button', { name: 'Invite', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Invite a person' });
   await fill(dialog);
+  await reserveAccountLink();
   await dialog.getByRole('button', { name: 'Create invitation' }).click();
   const link = page.getByRole('dialog', { name: 'Invitation link' });
   const url = new URL((await link.locator('code').textContent()) ?? '');

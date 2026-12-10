@@ -1,7 +1,7 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-10 · Contract `@pm/contracts` **0.12.0** (sha256 `32b25834…`) · Contract commit
-`6fee527` on `backend/gmail-invitations` (frontend changes below are uncommitted). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
+Owner: Claude Code · Updated 2026-12-10 · Contract `@pm/contracts` **0.13.0** (sha256 `5b613180…`) · Contract commit
+`e176b2b`, backend `b47a6c3`, on `backend/gmail-invitations` (frontend changes below are uncommitted). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
 > This is frontend evidence only. It does not establish product or deployment readiness. The spec §14 combined release
@@ -11,10 +11,10 @@ passes while the rest is not built yet.
 
 | Item | Observed | Recorded in `handoff-requests.md` | Result |
 |---|---|---|---|
-| `packages/contracts/openapi.yaml` | **0.12.0**, sha256 `32b25834e2f5d3b6…` (LF), 100 operations (generated types `fc62c0380f3135d4…`); `POST /users/invite` now returns `InvitationDelivery` (`delivery: accepted\|unconfirmed\|manual`), new `POST /users/{user}/resend-invite` (`resendInvite`, `{expectedVersion}`), optional `User.canResendInvite` | 0.12.0, `32b25834…` | `npm run typecheck` passed before any change (`InvitationDelivery` extends the old `Invite` shape), so nothing broke, and nothing used the new fields yet. Implemented (below) |
-| `docs/backend/status.md` | Updated 2026-12-10 for 0.12.0; Gmail SMTP login BLOCKED (535); Claude's browser integration NOT RUN | — | Browser integration done for `manual` delivery (below); live Gmail still BLOCKED |
-| `docs/backend/api-handoff.md` | 0.12.0: **BE-INV-01** Gmail invitations (delivery feedback, resend) | Implemented | In sync |
-| Open handoff requests | HR-0014 (Low), now largely addressed by `canResendInvite` | HR-0014 | See `handoff-requests.md` |
+| `packages/contracts/openapi.yaml` | **0.13.0**, sha256 `5b613180090f48d8…` (LF, matches `api-handoff.md`), 100 operations (generated types `bf2afd106d673b50…`); `Identity.sessionInstance`, optional `X-Session-Instance` header on 96 protected operations, `?sessionInstance=` on `GET /events`, `resetToken` now returns `InvitationDelivery` | 0.13.0, `5b613180…` | `npm run typecheck` passed before any change (all additions optional or supersets), so nothing used them yet. Implemented (below) |
+| `docs/backend/status.md` | Updated 2026-12-10 for 0.13.0 (BE-AUTH-04, migration 014); reset delivery to an inbox and Claude's browser integration NOT RUN | — | Browser integration done (below); live inbox delivery still BLOCKED |
+| `docs/backend/api-handoff.md` | 0.13.0: **BE-AUTH-04** latest login and password reset email (earlier: BE-INV-01) | Implemented | In sync |
+| Open handoff requests | HR-0014 (Low), **HR-0016** (Low, new) | HR-0014, HR-0016 | See `handoff-requests.md` |
 
 ## Environment of the recorded run
 
@@ -32,16 +32,33 @@ passes while the rest is not built yet.
 |---|---|---|---|
 | Strict typecheck (app, configs, E2E) | `npm run typecheck` | 0 errors | PASS |
 | Lint, zero warnings | `npm run lint` | 0 problems | PASS |
-| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker incl. delete, People by department and invitation delivery/resend, analytics) | `npm test` | 14 files, **136 tests passed** | PASS |
+| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker incl. delete, People by department and invitation delivery/resend, analytics) | `npm test` | 16 files, **161 tests passed** (incl. session binding and tab flow) | PASS |
 | Production build | `npm run build` | built; dev gallery absent from `dist` | PASS |
-| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **184.8 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.4 KB; AdminPage 6.9 KB; the analytics page is smaller) | PASS |
-| Browser E2E: **production build** against the real **0.12.0** API (fresh isolated DB seeded with all nine roles, API :3101 with `GMAIL_USER`/`GMAIL_APP_PASSWORD` blank so delivery is `manual` and no mail is sent, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | Full run: **55 passed / 1 failed / 5 did not run** (5.5 min). The failure was `workflow.spec.ts` "CEO adds members…" (the *added* toast was not seen within 5 s after a shared-assignment confirmation; staffing code is unchanged); the 5 not run are the serial tests after it. Re-run `npx playwright test workflow` on the same stack: **7/7 passed**. Includes the new `invitations.spec.ts` (3) | PASS (1 flaky test noted) |
+| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **186.3 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.4 KB; AdminPage 6.9 KB; the analytics page is smaller) | PASS |
+| Browser E2E: **production build** against the real **0.13.0** API (fresh isolated DB seeded with all nine roles, API :3101 with `GMAIL_USER`/`GMAIL_APP_PASSWORD` blank so delivery is `manual` and no mail is sent, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | Full run: **58 passed / 1 failed / 5 did not run** (6.2 min), including the new `sessions.spec.ts` (3). The failure is `workflow.spec.ts` "CEO adds members…" (the *added* toast not seen after a shared-assignment step). It failed the same way in the 0.12.0 run before any session work, passes alone and with `sessions`+`staffing` before it (16/16), and depends on state left by an earlier spec: **known flaky, pre-existing**. Re-run `npx playwright test workflow`: **7/7 passed** | PASS (1 known flaky test) |
 | Browser E2E on the Vite dev server (:5173 → :3001) | `npm run e2e` | Not re-run: the shared :3001 API predates 0.9.0 and its seeded CEO login is rejected (401), so the isolated stack above was used instead | NOT RUN |
 | Field metrics (LCP/INP/CLS p75) | — | Not measured | NOT RUN |
 | Manual screen reader (NVDA/VoiceOver), 200 % zoom | — | — | NOT RUN |
 | Production build served by the API / reverse proxy | — | Phase 5, Codex-owned serving | NOT RUN |
 
 Vite warns that the main chunk is about 593 KB raw. The budget is defined on compressed initial JS, and that passes.
+
+## Contract 0.13.0: BE-AUTH-04, latest login wins and password reset email
+
+| Item (api-handoff.md 0.13.0) | Evidence | Status |
+|---|---|---|
+| **Reset email:** People action renamed *Send password reset email…* and confirmed (any earlier reset link stops working). Same `POST /users/{u}/password-reset` with `expectedVersion`. `accepted` → "Gmail accepted the password reset email for &lt;name&gt;." with no link; `unconfirmed` → "The password reset was created, but delivery… could not be confirmed" with the link copyable; `manual` → the existing link dialog. People reloads after every success (the version advances) | `People.test.tsx` (exact path/body, three outcomes, no token in the success toast, axe); `invitations.spec.ts` (new label in the browser) | PASS (`accepted`/`unconfirmed` component-level only) |
+| **Stale row / limit:** `STALE_VERSION` closes the confirmation, reloads and asks for a new explicit action. A 429 honours `Retry-After`: invite, resend and reset stay disabled for that long (one shared cooldown, like the server's shared limit) | `People.test.tsx` (stale; 429 with `retry-after: 20` disables the menu item and *Create invitation*, re-enabled after 20 s) | PASS |
+| **Marker binding:** `X-Session-Instance` on every protected JSON, upload and download request including logout. Not on `csrf`/`login`/`redeem`/`health`. `?sessionInstance=` on EventSource. Stored per tab in `sessionStorage` (ADR 0002); CSRF in memory | `session-binding.test.ts` (all transports, public ops, EventSource URL, storage keys); `auth.spec.ts` (storage holds only the marker = `/auth/me` `sessionInstance`, never the cookie, CSRF or password) | PASS |
+| **Adoption rules:** a fresh tab adopts at bootstrap; a refreshed tab reuses its marker on the very first protected request; a displaced tab never adopts, and stays displaced across refresh until an explicit login, which installs the new marker | `session-flow.test.tsx` (5 bootstrap cases); `sessions.spec.ts` tests 1–2 (refresh after displacement) | PASS |
+| **Scoped pre-login CSRF; "Sign in again":** login/redeem send their pre-auth token for that request only; their 401s (`UNAUTHENTICATED`, `MFA_REQUIRED`) are form errors. Account menu *Sign in again…* → `/login?reauth=1` shows the form in a signed-in tab ("You are signed in as … Stay signed in") | `session-binding.test.ts`; `session-flow.test.tsx` (wrong password keeps the tab's CSRF and session); `sessions.spec.ts` test 2 (wrong password in tab 2, then a real write from tab 2 still succeeds) | PASS |
+| **Replacement notice and teardown:** on `401 SESSION_REPLACED` or SSE `session.replaced`: SSE closed, inflight cancelled, cache, identity and CSRF cleared, redirect to sign-in with "You were signed out because your account was signed in somewhere else." Logout is never called. Answers and events for an older marker are ignored. Ordinary expiry, bad credentials and MFA keep their messages | `session-flow.test.tsx` (notice, no `/auth/logout` request, CSRF cleared; expiry has no notice); `session-binding.test.ts` (superseded 401 dropped); `sessions.spec.ts` | PASS |
+| **Prompt detection:** BroadcastChannel `login` after a successful sign-in → other tabs recheck with their own marker (a message never signs anyone out); `logout` + marker → tabs bound to that session end with the ordinary screen. Immediate check on focus/visibility. When no software stream covers the session (marketing accounts, stream down), one visible-tab `/auth/me` check every 30 s, doubling to 5 min while unreachable, stopped when hidden or signed out | `session-flow.test.tsx` (visibility, login and logout broadcasts, 30 s poll); `sessions.spec.ts` test 1 (software: notice within 15 s without interaction, via the stream), test 3 (marketing: notice via the bounded check) | PASS |
+| **Two browsers / two tabs / other user** (handoff browser acceptance) | `sessions.spec.ts` (3 tests, throwaway accounts): failed password leaves the first browser working; second login shows the notice in the first; the winner saves a preference; the displaced browser's logout is refused (401/403) and the winner still writes; tab sharing via *Sign in again*; the CEO's session stays live throughout | PASS |
+| **Live reset email** to an authorized inbox through the deployed origin, then redeem and sign in | Needs an authorized test mailbox and a reachable origin | BLOCKED |
+| **MFA attempt in a second browser** leaving the first working | Same code path as a wrong password (scoped CSRF, public 401) by unit test; not run in a browser with an MFA-enrolled account | NOT RUN (browser) |
+| **Bug fixed on the way:** session teardown used `queryClient.clear()` before `setQueryData(null)`, which detached `RequireAuth` from the session query, so a mid-session 401 did not redirect until something re-rendered. Teardown now publishes `null` on the live query, then removes the rest. A deliberate sign-out passes its destination (`/login`, `/login?notice=password-changed`), so the redirect lands there | `session-flow.test.tsx`; `auth.spec.ts` (sign-out URL, password-change notice) | PASS |
+| **E2E suite adapted to the new server rules:** seeded roles are never signed in again (throwaway accounts in `auth.spec.ts`; `analytics.spec.ts` uses the page's own session for API checks); a module ledger in `fixtures.ts` paces redeem (10/min/IP) and account-link writes (20/min/session) instead of hitting 429 | full suite above | PASS |
 
 ## Contract 0.12.0: BE-INV-01, Gmail invitation delivery and resend
 

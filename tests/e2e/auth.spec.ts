@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, request, test } from '@playwright/test';
-import { apiAs, BASE, loginFor } from './fixtures';
+import { apiAs, BASE, reserveRedeem } from './fixtures';
 
 test.describe('authentication and session', () => {
   test('protected routes redirect to sign-in and keep the destination', async ({ page }) => {
@@ -20,16 +20,27 @@ test.describe('authentication and session', () => {
   });
 
   test('sign in, reach the destination, sign out clears the session', async ({ page }) => {
-    const manager = loginFor('manager');
+    // 0.13.0 allows one live session per account: a throwaway account keeps the seeded sessions of other specs valid.
+    const password = 'signin-pass-1';
+    const email = await freshAccount('Sid Signin', password);
     await page.goto('/my-work');
-    await page.getByLabel('Email').fill(manager.email);
-    await page.getByLabel('Password').fill(manager.password);
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/my-work$/);
     await expect(page.getByRole('heading', { level: 1, name: 'My Work' })).toBeVisible();
-    // No credentials or tokens in web storage.
-    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
-    expect(stored).not.toMatch(/csrf|token|password|session/i);
+    // No credentials or tokens in web storage. The only stored session datum is the tab's non-secret
+    // sessionInstance marker (ADR 0002), which is neither the CSRF token nor the cookie.
+    const storage = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
+    expect(JSON.stringify(storage.local)).not.toMatch(/csrf|token|password|session/i);
+    expect(Object.keys(storage.session).sort()).toEqual(['pm.session-instance.v1']);
+    const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { csrfToken: string; sessionInstance: string };
+    expect(storage.session['pm.session-instance.v1']).toBe(me.sessionInstance);
+    const cookie = (await page.context().cookies()).find((c) => c.name === 'pm_session')?.value ?? '';
+    expect(cookie).not.toBe('');
+    expect(JSON.stringify(storage)).not.toContain(cookie);
+    expect(JSON.stringify(storage)).not.toContain(me.csrfToken);
+    expect(JSON.stringify(storage)).not.toContain(password);
 
     await page.getByRole('button', { name: /Account menu/ }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
@@ -38,8 +49,7 @@ test.describe('authentication and session', () => {
     await page.goto('/my-work');
     await expect(page).toHaveURL(/\/login\?next=%2Fmy-work$/);
     await expect(page.getByRole('heading', { name: 'My Work' })).toHaveCount(0);
-    const me = await page.request.get('/api/v1/auth/me');
-    expect(me.status()).toBe(401);
+    expect((await page.request.get('/api/v1/auth/me')).status()).toBe(401);
   });
 });
 
@@ -52,6 +62,7 @@ async function freshAccount(name: string, password: string) {
   await ceo.ctx.dispose();
   const anon = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const { csrfToken } = await (await anon.get('/api/v1/auth/csrf')).json();
+  await reserveRedeem();
   const redeem = await anon.post('/api/v1/auth/redeem', { headers: { 'X-CSRF-Token': csrfToken }, data: { token: invite.json.token, password } });
   expect(redeem.ok()).toBe(true);
   await anon.dispose();
@@ -79,10 +90,11 @@ test('change own password: wrong current password, success signs out everywhere,
   const oldPassword = 'tenchars!1';
   const newPassword = ' 10 chars ';
   const email = await freshAccount('Pat Passwordchange', oldPassword);
+  // 0.13.0: the second browser's login replaces the first one's session; the change runs in the live session.
   const first = await signedInPage(browser, email, oldPassword);
-  const second = await signedInPage(browser, email, oldPassword); // another browser on the same account
+  const second = await signedInPage(browser, email, oldPassword);
 
-  const page = first.page;
+  const page = second.page;
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Change password' }).click();
   const dialog = page.getByRole('dialog', { name: 'Change password' });
@@ -103,9 +115,9 @@ test('change own password: wrong current password, success signs out everywhere,
   await expect(page.getByRole('status')).toContainText('Your password was changed');
   expect(page.url()).not.toContain('chars');
 
-  // The other browser's session was revoked: its next request sends it to sign-in.
-  await second.page.goto('/my-work');
-  await expect(second.page).toHaveURL(/\/login\?next=%2Fmy-work$/);
+  // The other (already replaced) browser has no session either: its next request sends it to sign-in.
+  await first.page.goto('/my-work');
+  await expect(first.page).toHaveURL(/\/login\?next=%2Fmy-work$/);
 
   // The old password no longer works; the new one (whitespace preserved) does.
   await signIn(page, email, oldPassword);

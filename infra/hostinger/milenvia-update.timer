@@ -1,0 +1,10 @@
+[Unit]
+Description=Check MileNVia main for updates
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+Unit=milenvia-update.service
+
+[Install]
+WantedBy=timers.target

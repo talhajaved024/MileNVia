@@ -1,6 +1,6 @@
 import { Building2, Copy, KeyRound, MailPlus, MoreHorizontal, UserPlus, UserX, Wrench } from 'lucide-react';
 import { Tabs } from 'radix-ui';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInviteUser, useUserActions, useUsers } from '@/api/account';
 import { accountDomain, type AccountDomain, type Department, DEPARTMENTS, type InvitationDelivery, type Invite, type Role, ROLES_BY_DOMAIN, type Specialty, SPECIALTIES_BY_DOMAIN, type User } from '@/api/contract';
@@ -76,39 +76,77 @@ function LinkDialog({ title, invite, notice, onClose }: LinkView & { onClose: ()
 
 type InviteDomain = Department | 'organization';
 type InviteErrors = Partial<Record<'name' | 'email' | 'domain' | 'role' | 'specialty' | 'form', string>>;
-/** Who an invitation write was for: `email` is known only when creating (User rows carry no address). */
-type Recipient = { name: string; email?: string; resend?: boolean };
+/** Which account-link write produced a delivery result. */
+type LinkKind = 'invite' | 'resend' | 'reset';
+/** Who an account-link write was for: `email` is known only when creating (User rows carry no address). */
+type Recipient = { name: string; email?: string; kind: LinkKind };
 type OnDelivered = (result: InvitationDelivery, to: Recipient) => void;
 
 /**
- * Feedback for an invitation write (contract 0.12.0, BE-INV-01). `accepted`: Gmail took the message, so only a
- * confirmation. `unconfirmed`: the registration is saved but the email may not arrive, so the link stays available
- * to copy. `manual`: mail is not configured, so the link is shared by hand, as before. Nothing is retried.
+ * Feedback for an invitation or password-reset write (contracts 0.12.0 BE-INV-01, 0.13.0 BE-AUTH-04). `accepted`:
+ * Gmail took the message, so only a confirmation and never the link. `unconfirmed`: the write is saved but the email
+ * may not arrive, so the link stays available to copy. `manual`: mail is not configured, so the link is shared by
+ * hand, as before. Nothing is retried.
  */
 function deliveryFeedback(result: InvitationDelivery, to: Recipient): { toast: { title: string; message: string } } | { link: LinkView } {
-  const previous = to.resend ? ' The previous link no longer works.' : '';
+  const previous = to.kind === 'invite' ? '' : ' The previous link no longer works.';
   const address = to.email ?? `the address registered for ${to.name}`;
+  if (to.kind === 'reset') {
+    switch (result.delivery) {
+      case 'accepted':
+        return { toast: { title: 'Password reset email sent', message: `Gmail accepted the password reset email for ${to.name}. The link expires in one hour.${previous}` } };
+      case 'unconfirmed':
+        return { link: { title: 'Email delivery not confirmed', invite: result, notice: `The password reset was created, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.` } };
+      default:
+        return { link: { title: `Password reset link for ${to.name}`, invite: result, notice: `Email delivery is not set up on this server.${previous}` } };
+    }
+  }
+  const resend = to.kind === 'resend';
   switch (result.delivery) {
     case 'accepted':
-      return { toast: { title: to.resend ? 'Invitation resent' : 'Invitation emailed', message: `Gmail accepted the invitation for ${address}. The link expires in one hour.${previous}` } };
+      return { toast: { title: resend ? 'Invitation resent' : 'Invitation emailed', message: `Gmail accepted the invitation for ${address}. The link expires in one hour.${previous}` } };
     case 'unconfirmed':
       return {
         link: {
           title: 'Email delivery not confirmed',
           invite: result,
-          notice: `${to.resend ? 'A new invitation was created' : `${to.name} was registered`}, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.`,
+          notice: `${resend ? 'A new invitation was created' : `${to.name} was registered`}, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.`,
         },
       };
     default:
-      return { link: { title: to.resend ? `New invitation link for ${to.name}` : 'Invitation link', invite: result, notice: previous ? `Email delivery is not set up on this server.${previous}` : undefined } };
+      return { link: { title: resend ? `New invitation link for ${to.name}` : 'Invitation link', invite: result, notice: previous ? `Email delivery is not set up on this server.${previous}` : undefined } };
   }
+}
+
+/**
+ * Account-link actions (invite, resend, reset) share one server limit of 20 a minute per session. After a 429 they
+ * stay disabled for the server's `Retry-After`, which `ApiError.retryAfterSeconds` carries.
+ */
+type Cooldown = { active: boolean; onRateLimited: (error: unknown) => boolean };
+function useLinkCooldown(): Cooldown {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setSeconds(0), seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+  return {
+    active: seconds > 0,
+    onRateLimited: (error) => {
+      if (!isApiError(error, 'rate_limited')) return false;
+      const seconds = error.retryAfterSeconds ?? 60;
+      setSeconds(seconds);
+      toast.error('Too many account emails', `Wait ${seconds} seconds before sending another invitation or reset.`);
+      return true;
+    },
+  };
 }
 
 /**
  * Invite into a department (department first, then only its roles and specialties) or, from the organization
  * section, a CEO. Changing the department clears the role and specialty chosen for the previous one.
  */
-function InviteDialog({ initialDomain, onClose, onInvited }: { initialDomain: InviteDomain; onClose: () => void; onInvited: OnDelivered }) {
+function InviteDialog({ initialDomain, cooldown, onClose, onInvited }: { initialDomain: InviteDomain; cooldown: Cooldown; onClose: () => void; onInvited: OnDelivered }) {
   const invite = useInviteUser();
   const organization = initialDomain === 'organization';
   const [v, setV] = useState({ name: '', email: '', domain: initialDomain, role: (organization ? 'ceo' : '') as Role | '', specialty: null as Specialty });
@@ -130,8 +168,9 @@ function InviteDialog({ initialDomain, onClose, onInvited }: { initialDomain: In
     invite.mutate(
       { name, email, domain: v.domain, role: v.role, ...(v.specialty ? { specialty: v.specialty } : {}) },
       {
-        onSuccess: (result) => onInvited(result, { name, email }),
+        onSuccess: (result) => onInvited(result, { name, email, kind: 'invite' }),
         onError: (e) => {
+          if (cooldown.onRateLimited(e)) return;
           // The response was lost: the invitation may exist. People is reloaded (useInviteUser); nothing is resent.
           if (isApiError(e, 'network')) return setErrors({ form: 'The server did not answer, so the invitation may already have been created. People has been reloaded: check the list before trying again.' });
           if (isApiError(e) && e.code === 'DOMAIN_ROLE_MISMATCH') return setErrors({ role: describeError(e).message });
@@ -150,7 +189,7 @@ function InviteDialog({ initialDomain, onClose, onInvited }: { initialDomain: In
       <DialogContent
         title={organization ? 'Invite a CEO' : 'Invite a person'}
         description={organization ? 'CEOs work across the organization, separately from both departments.' : 'Choose the department first: it is permanent and decides the roles and specialties on offer.'}
-        footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="invite-form" loading={invite.isPending}>Create invitation</Button></>}
+        footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="invite-form" loading={invite.isPending} disabled={cooldown.active}>Create invitation</Button></>}
       >
         <form id="invite-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           {errors.form ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{errors.form}</p> : null}
@@ -217,13 +256,62 @@ function SpecialtyDialog({ user, onClose }: { user: User; onClose: () => void })
 }
 
 /** One server-filtered list (`GET /users?domain=`), with its own cursor and row actions limited to the domain. */
-function PeopleList({ domain, onLink, onDelivered }: { domain: AccountDomain; onLink: (view: LinkView) => void; onDelivered: OnDelivered }) {
+const LINK_ACTION = {
+  resend: {
+    title: (name: string) => `Resend the invitation to ${name}?`,
+    description: 'A new link is emailed to the address saved for them. The previous link stops working immediately, and the new one expires after one hour.',
+    confirm: 'Resend invitation',
+    lost: ['Resend not confirmed', 'a new link may already have been sent'],
+    failed: 'Invitation not resent',
+  },
+  reset: {
+    title: (name: string) => `Send a password reset email to ${name}?`,
+    description: 'A one-time link is emailed to the address saved for them. It expires after one hour, and any earlier reset link stops working. Setting a new password signs them out.',
+    confirm: 'Send reset email',
+    lost: ['Reset email not confirmed', 'a reset link may already have been sent'],
+    failed: 'Password reset not sent',
+  },
+} as const;
+
+/**
+ * Confirmation for the per-person account-link writes: resend an invitation (0.12.0) or send a password reset email
+ * (0.13.0). Both send the row's `expectedVersion`, report delivery the same way and are never retried. A stale row,
+ * a no-longer-pending invitation or a lost response closes the dialog after People reloads, so the CEO acts again
+ * from fresh data. A 429 starts the shared cooldown. Other failures keep the dialog open.
+ */
+function LinkActionDialog({ user, kind, cooldown, onClose, onDelivered }: { user: User; kind: 'resend' | 'reset'; cooldown: Cooldown; onClose: () => void; onDelivered: OnDelivered }) {
+  const { resendInvite, resetPassword } = useUserActions();
+  const copy = LINK_ACTION[kind];
+  const write = kind === 'resend' ? resendInvite : resetPassword;
+  return (
+    <ConfirmDialog open onOpenChange={(o) => !o && onClose()} tone="primary" title={copy.title(user.name)} description={copy.description} confirmLabel={copy.confirm}
+      onConfirm={() => write.mutateAsync(user).then(
+        (result) => onDelivered(result, { name: user.name, kind }),
+        (e) => {
+          if (isApiError(e, 'conflict') && (e.code === 'STALE_VERSION' || e.code === 'INVITE_NOT_PENDING')) {
+            toast.error(e.code === 'STALE_VERSION' ? `${user.name} changed since this list loaded` : describeError(e).title, 'The latest details are loaded. Check the list, then choose the action again.');
+            return;
+          }
+          if (isApiError(e, 'network')) {
+            toast.error(copy.lost[0], `The server did not answer, so ${copy.lost[1]}. People has been reloaded: check it before trying again.`);
+            return;
+          }
+          if (cooldown.onRateLimited(e)) return;
+          toast.fromError(e, copy.failed);
+          throw e;
+        },
+      )} />
+  );
+}
+
+function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; cooldown: Cooldown; onDelivered: OnDelivered }) {
   const identity = useIdentity();
   const users = useUsers(true, domain, PEOPLE_PAGE_SIZE);
-  const { changeRole, deactivate, resetLink, resendInvite } = useUserActions();
+  const { changeRole, deactivate } = useUserActions();
   const [roleFor, setRoleFor] = useState<{ user: User; role: Role } | null>(null);
   const [deactivating, setDeactivating] = useState<User | null>(null);
-  const [resending, setResending] = useState<User | null>(null);
+  const [linkFor, setLinkFor] = useState<{ user: User; kind: 'resend' | 'reset' } | null>(null);
+  const coolingDown = cooldown.active;
   const [specialtyFor, setSpecialtyFor] = useState<User | null>(null);
   const items = flattenPages(users.data);
   const label = DOMAIN_LABEL[domain];
@@ -257,7 +345,7 @@ function PeopleList({ domain, onLink, onDelivered }: { domain: AccountDomain; on
                   <Menu>
                     <MenuTrigger asChild><IconButton label={`Actions for ${u.name}`} icon={<MoreHorizontal />} /></MenuTrigger>
                     <MenuContent align="end">
-                      {pending ? <MenuItem onSelect={() => setResending(u)}><MailPlus aria-hidden="true" /> Resend invitation…</MenuItem> : null}
+                      {pending ? <MenuItem disabled={coolingDown} onSelect={() => setLinkFor({ user: u, kind: 'resend' })}><MailPlus aria-hidden="true" /> Resend invitation…</MenuItem> : null}
                       {/* Other account actions stay limited to active accounts; their effect on invitees is not specified (HR-0014). */}
                       {u.active ? <>
                       {pending ? <MenuSeparator /> : null}
@@ -269,7 +357,7 @@ function PeopleList({ domain, onLink, onDelivered }: { domain: AccountDomain; on
                         </>
                       ) : null}
                       {specialties ? <MenuItem onSelect={() => setSpecialtyFor(u)}><Wrench aria-hidden="true" /> {u.specialty ? 'Change specialty…' : 'Set specialty…'}</MenuItem> : null}
-                      <MenuItem onSelect={() => resetLink.mutate(u, { onSuccess: (invite) => onLink({ title: `Password reset link for ${u.name}`, invite }), onError: (e) => reportWriteError(e, 'Reset link not created') })}><KeyRound aria-hidden="true" /> Create password reset link</MenuItem>
+                      <MenuItem disabled={coolingDown} onSelect={() => setLinkFor({ user: u, kind: 'reset' })}><KeyRound aria-hidden="true" /> Send password reset email…</MenuItem>
                       {u.id !== identity.id ? <MenuItem tone="danger" onSelect={() => setDeactivating(u)}><UserX aria-hidden="true" /> Deactivate</MenuItem> : null}
                       </> : null}
                     </MenuContent>
@@ -294,27 +382,7 @@ function PeopleList({ domain, onLink, onDelivered }: { domain: AccountDomain; on
           confirmLabel="Deactivate"
           onConfirm={() => deactivate.mutateAsync(deactivating).then(() => toast.success(`${deactivating.name} deactivated`), (e) => { reportAccountError(e, 'Not deactivated', domain === 'marketing'); throw e; })} />
       ) : null}
-      {resending ? (
-        <ConfirmDialog open onOpenChange={(o) => !o && setResending(null)} tone="primary" title={`Resend the invitation to ${resending.name}?`}
-          description="A new link is emailed to the address saved for them. The previous link stops working immediately, and the new one expires after one hour."
-          confirmLabel="Resend invitation"
-          onConfirm={() => resendInvite.mutateAsync(resending).then(
-            (result) => onDelivered(result, { name: resending.name, resend: true }),
-            (e) => {
-              // Row conflicts and lost responses close the dialog: People is reloaded, so the CEO decides from fresh state.
-              if (isApiError(e, 'conflict') && (e.code === 'STALE_VERSION' || e.code === 'INVITE_NOT_PENDING')) {
-                toast.error(e.code === 'STALE_VERSION' ? `${resending.name} changed since this list loaded` : describeError(e).title, 'The latest details are loaded. Check the list before resending.');
-                return;
-              }
-              if (isApiError(e, 'network')) {
-                toast.error('Resend not confirmed', 'The server did not answer, so a new link may already have been sent. People has been reloaded: check it before resending.');
-                return;
-              }
-              toast.fromError(e, 'Invitation not resent');
-              throw e;
-            },
-          )} />
-      ) : null}
+      {linkFor ? <LinkActionDialog {...linkFor} cooldown={cooldown} onClose={() => setLinkFor(null)} onDelivered={onDelivered} /> : null}
     </>
   );
 }
@@ -327,6 +395,7 @@ export function PeopleTab() {
   const department: Department = params.get('dept') === 'marketing' ? 'marketing' : 'software';
   const [inviting, setInviting] = useState<InviteDomain | null>(null);
   const [link, setLink] = useState<LinkView | null>(null);
+  const cooldown = useLinkCooldown();
   const orgHeading = useId();
   const delivered: OnDelivered = (result, to) => {
     const outcome = deliveryFeedback(result, to);
@@ -344,7 +413,7 @@ export function PeopleTab() {
           </div>
           <Button size="sm" onClick={() => setInviting('organization')}><UserPlus aria-hidden="true" /> Invite CEO</Button>
         </div>
-        <PeopleList domain="organization" onLink={setLink} onDelivered={delivered} />
+        <PeopleList domain="organization" cooldown={cooldown} onDelivered={delivered} />
       </section>
 
       <Panel title="Departments" actions={<Button size="sm" variant="primary" onClick={() => setInviting(department)}><UserPlus aria-hidden="true" /> Invite</Button>}>
@@ -361,13 +430,13 @@ export function PeopleTab() {
           </Tabs.List>
           {DEPARTMENTS.map((d) => (
             <Tabs.Content key={d} value={d} className="focus-visible:outline-none">
-              <PeopleList domain={d} onLink={setLink} onDelivered={delivered} />
+              <PeopleList domain={d} cooldown={cooldown} onDelivered={delivered} />
             </Tabs.Content>
           ))}
         </Tabs.Root>
       </Panel>
 
-      {inviting ? <InviteDialog key={inviting} initialDomain={inviting} onClose={() => setInviting(null)} onInvited={(result, to) => { setInviting(null); delivered(result, to); }} /> : null}
+      {inviting ? <InviteDialog key={inviting} initialDomain={inviting} cooldown={cooldown} onClose={() => setInviting(null)} onInvited={(result, to) => { setInviting(null); delivered(result, to); }} /> : null}
       {link ? <LinkDialog {...link} onClose={() => setLink(null)} /> : null}
     </div>
   );

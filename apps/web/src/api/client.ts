@@ -6,11 +6,18 @@
  * - CSRF: unsafe methods send `X-CSRF-Token` from the in-memory token (docs/backend/api-handoff.md).
  * - Every call accepts an AbortSignal so TanStack Query can cancel obsolete requests.
  * - Failures are normalized into ApiError; nothing is retried automatically here.
+ * - Session binding (0.13.0): protected requests carry this tab's `X-Session-Instance` marker. A 401 is reported to
+ *   the session listeners only for protected requests sent with the tab's current marker. Login failures are
+ *   ordinary form errors, and an answer to an older marker (this tab has signed in again since) is dropped.
  */
 import type { paths } from './contract';
 import { ApiError } from './errors';
+import { sessionInstance } from './session-instance';
 
 export const API_BASE = '/api/v1';
+
+/** Operations without session security: never bound to the tab's marker, never a session-ending 401. */
+const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/auth/csrf', '/auth/login', '/auth/redeem', '/health/live', '/health/ready']);
 
 type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
 type Op<P extends keyof paths, M extends Method> = NonNullable<paths[P][M]>;
@@ -33,6 +40,8 @@ export type RequestOptions<O> = ([PathParams<O>] extends [never] ? { path?: neve
   ([JsonBody<O>] extends [never] ? { body?: never } : { body: JsonBody<O> }) &
   (AcceptsIdempotency<O> extends true ? { idempotencyKey?: string } : { idempotencyKey?: never }) & {
     signal?: AbortSignal;
+    /** Pre-authentication CSRF token for this one request (login, redeem); the in-memory session token is kept. */
+    csrfToken?: string;
   };
 
 export type ResponseOf<P extends keyof paths, M extends Method> = Success<Op<P, M>>;
@@ -49,10 +58,40 @@ export const csrf = {
 
 type UnauthorizedListener = (error: ApiError) => void;
 const unauthorizedListeners = new Set<UnauthorizedListener>();
-/** Subscribe to 401s from any request (used to route the user to session recovery). */
+/** Subscribe to session-ending 401s (expiry, revocation, `SESSION_REPLACED`) to route the user to sign-in. */
 export function onUnauthorized(listener: UnauthorizedListener): () => void {
   unauthorizedListeners.add(listener);
   return () => unauthorizedListeners.delete(listener);
+}
+/** Report a session-ending 401 that did not come from `fetch` (the SSE `session.replaced` event). */
+export function reportUnauthorized(error: ApiError) {
+  unauthorizedListeners.forEach((listener) => listener(error));
+}
+
+/** Marker headers for a request; returns the marker used, so the answer can be matched to it. */
+function bindSession(headers: Headers, url: string): { bound: boolean; marker: string | null } {
+  const path = url.slice(API_BASE.length).split('?')[0] ?? '';
+  if (PUBLIC_PATHS.has(path)) return { bound: false, marker: null };
+  const marker = sessionInstance.get();
+  if (marker) headers.set('X-Session-Instance', marker);
+  return { bound: true, marker };
+}
+
+/** Raise a failed response, telling the session listeners only when it ends this tab's current session. */
+function fail(error: ApiError, session: { bound: boolean; marker: string | null }): never {
+  if (error.kind === 'unauthenticated' && session.bound) {
+    if (session.marker !== sessionInstance.get()) {
+      // This tab signed in again while the request was in flight: the answer belongs to the old session.
+      throw new ApiError({ kind: 'aborted', status: 0, code: 'SUPERSEDED', message: 'Superseded by a newer sign-in' });
+    }
+    unauthorizedListeners.forEach((listener) => listener(error));
+  }
+  throw error;
+}
+
+/** `GET /events` URL. Native EventSource cannot send headers, so the marker goes in the query (contract 0.13.0). */
+export function eventsUrl(marker = sessionInstance.get()): string {
+  return marker ? `${API_BASE}/events?sessionInstance=${encodeURIComponent(marker)}` : `${API_BASE}/events`;
 }
 
 function buildUrl(template: string, path?: Record<string, unknown>, query?: Record<string, unknown>): string {
@@ -74,19 +113,21 @@ async function request<P extends keyof paths, M extends Method>(
   template: P,
   options: RequestOptions<Op<P, M>>,
 ): Promise<ResponseOf<P, M>> {
-  const opts = options as { path?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown; idempotencyKey?: string; signal?: AbortSignal };
+  const opts = options as { path?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown; idempotencyKey?: string; signal?: AbortSignal; csrfToken?: string };
   const headers = new Headers({ Accept: 'application/json' });
   const unsafe = method !== 'get';
   if (unsafe) {
-    const token = csrf.get();
+    const token = opts.csrfToken ?? csrf.get();
     if (token) headers.set('X-CSRF-Token', token);
   }
   if (opts.body !== undefined) headers.set('Content-Type', 'application/json');
   if (opts.idempotencyKey) headers.set('Idempotency-Key', opts.idempotencyKey);
+  const url = buildUrl(template as string, opts.path, opts.query);
+  const session = bindSession(headers, url);
 
   let response: Response;
   try {
-    response = await fetch(buildUrl(template as string, opts.path, opts.query), {
+    response = await fetch(url, {
       method: method.toUpperCase(),
       headers,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -114,8 +155,7 @@ async function request<P extends keyof paths, M extends Method>(
       !isJson && (response.status === 502 || response.status === 504)
         ? new ApiError({ kind: 'network', status: response.status, code: 'UPSTREAM_UNAVAILABLE', message: 'API unavailable' })
         : ApiError.fromResponse(response.status, payload, response.headers);
-    if (error.kind === 'unauthenticated') unauthorizedListeners.forEach((listener) => listener(error));
-    throw error;
+    fail(error, session);
   }
   if (!isJson || payload === undefined) {
     throw new ApiError({ kind: 'invalid_response', status: response.status, code: 'INVALID_RESPONSE', message: 'Expected a JSON response' });
@@ -130,6 +170,7 @@ async function send(method: 'GET' | 'POST', url: string, init: { body?: BodyInit
     const token = csrf.get();
     if (token) headers.set('X-CSRF-Token', token);
   }
+  const session = bindSession(headers, url);
   let response: Response;
   try {
     response = await fetch(url, { method, headers, body: init.body, credentials: 'same-origin', signal: init.signal });
@@ -144,8 +185,7 @@ async function send(method: 'GET' | 'POST', url: string, init: { body?: BodyInit
       !isJson && (response.status === 502 || response.status === 504)
         ? new ApiError({ kind: 'network', status: response.status, code: 'UPSTREAM_UNAVAILABLE', message: 'API unavailable' })
         : ApiError.fromResponse(response.status, payload, response.headers);
-    if (error.kind === 'unauthenticated') unauthorizedListeners.forEach((listener) => listener(error));
-    throw error;
+    fail(error, session);
   }
   return response;
 }

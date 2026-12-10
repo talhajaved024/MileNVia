@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
-import { apiAs, BASE, hasRole, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { apiAs, BASE, hasRole, reserveAccountLink, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.11.0 browser acceptance, BE-MKT-03 (docs/backend/api-handoff.md, "Integration and acceptance"), against the
@@ -35,6 +35,7 @@ let contributorA: Person;
 async function redeem(token: string) {
   const anon = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const { csrfToken } = await (await anon.get('/api/v1/auth/csrf')).json();
+  await reserveRedeem();
   const res = await anon.post('/api/v1/auth/redeem', { headers: { 'X-CSRF-Token': csrfToken }, data: { token, password: PASSWORD } });
   expect(res.ok(), 'redeem invitation').toBe(true);
   await anon.dispose();
@@ -57,6 +58,20 @@ async function login(address: string): Promise<Session> {
   const csrf = (await res.json()).csrfToken as string;
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await ctx.fetch(`/api/v1${path}`, { method, headers: method === 'GET' ? {} : { 'X-CSRF-Token': csrf }, data: body });
+    return { status: r.status(), json: await r.json().catch(() => null) };
+  };
+  return { ctx, call };
+}
+
+/**
+ * API calls in a signed-in page's own session (its cookie jar). 0.13.0 allows one live session per account, so a
+ * separate API login for the same person would replace the page's session.
+ */
+async function sessionOf(page: Page): Promise<Session> {
+  const ctx = page.request;
+  const csrf = (await (await ctx.get('/api/v1/auth/me')).json()).csrfToken as string;
+  const call = async (method: string, path: string, body?: unknown) => {
+    const r = await ctx.fetch(`/api/v1${path}`, { method, headers: method === 'GET' ? { Origin: BASE } : { Origin: BASE, 'X-CSRF-Token': csrf }, data: body });
     return { status: r.status(), json: await r.json().catch(() => null) };
   };
   return { ctx, call };
@@ -131,6 +146,7 @@ test('CEO invites a marketing department Manager with Web Development', async ({
   await dialog.getByLabel('Email').fill(director.email);
   await dialog.getByLabel('Role').selectOption({ label: 'Manager' });
   await dialog.getByLabel('Primary specialty').selectOption({ label: 'Web Development' });
+  await reserveAccountLink();
   await dialog.getByRole('button', { name: 'Create invitation' }).click();
   const link = page.getByRole('dialog', { name: 'Invitation link' });
   const token = new URL((await link.locator('code').textContent()) ?? '').searchParams.get('token') ?? '';
@@ -279,12 +295,12 @@ test('after a transfer the former manager keeps full edit of their own row; a st
 
 test('analytics: the shared task counts once overall and once per owner, then disappears after deletion', async ({ browser }) => {
   test.setTimeout(90_000);
-  const session = await login(director.email);
+  const page = await pageFor(browser, director.email);
+  const session = await sessionOf(page);
   const before = await marketingAnalytics(session);
   expect(before.people.get(contributorA.id)?.get('in_review') ?? 0).toBeGreaterThanOrEqual(1);
   expect(before.people.get(contributorB.id)?.get('in_review')).toBe(1);
 
-  const page = await pageFor(browser, director.email);
   await page.goto('/marketing/analytics');
   await expect(doughnut(page)).toHaveAttribute('aria-label', new RegExp(`^Tasks by status: ${before.total} tasks?;`));
   await expect(page.getByText(/counts once in the overview and once for each owner/)).toBeVisible();
@@ -310,8 +326,7 @@ test('analytics: the shared task counts once overall and once per owner, then di
     await expect(doughnut(page)).toHaveAttribute('aria-label', new RegExp(`^Tasks by status: ${after.total} tasks?`));
     await expect(bars(page).getByRole('listitem').filter({ hasText: contributorB.name })).toHaveCount(0);
   }
-  await session.ctx.dispose();
-  await page.context().close();
+  await page.context().close(); // also ends `session`, which is this page's request context
 
   // Contributor B had only the shared task: their personal view is now empty.
   const personal = await pageFor(browser, contributorB.email);

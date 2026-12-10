@@ -3,15 +3,15 @@
 Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
 browser behavior. Severity: Critical / High / Medium / Low.
 
-Contract observed: `packages/contracts/openapi.yaml` **0.12.0** (sha256 `32b25834e2f5d3b6…`; generated types
-`fc62c0380f3135d4…`, 100 operations; contract commit `6fee527`), 2026-12-10. Dated "Sync check" sections below record each earlier contract as it was observed.
+Contract observed: `packages/contracts/openapi.yaml` **0.13.0** (sha256 `5b613180090f48d8…`; generated types
+`bf2afd106d673b50…`, 100 operations; contract commit `e176b2b`, backend `b47a6c3`), 2026-12-10. Dated "Sync check" sections below record each earlier contract as it was observed.
 The verification notes in the next sentence describe the 0.6.0 baseline run. Git SHA: none (no commits). Runtime checks ran against `apps/api/dev.mjs` restarted
 from the current repository on a **fresh** database created with Codex's seeding workflow
 (`PM_DEV_DIR=<scratch> PM_E2E_CREDENTIALS=<scratch>/credentials.json node apps/api/dev.mjs`), through the Vite proxy.
 
 ## Status summary
 
-| ID | Title | Severity | Status (2026-12-10, contract 0.12.0; resolution version per row) |
+| ID | Title | Severity | Status (2026-12-10, contract 0.13.0; resolution version per row) |
 |---|---|---|---|
 | HR-0001 | Task needs project context | High | RESOLVED (0.5.0), verified |
 | HR-0002 | MFA challenge/enrollment semantics | High | RESOLVED (docs); UI slice FE-S3-MFA in progress |
@@ -26,13 +26,14 @@ from the current repository on a **fresh** database created with Codex's seeding
 | HR-0013 | `/me/work` omits review requests | High | RESOLVED (0.5.0), verified |
 | HR-0014 | Invited accounts are indistinguishable from deactivated ones in `User` | Low | **OPEN, display addressed** (0.12.0): pending rows are identified by `canResendInvite`; whether role/specialty/reset actions are permitted for invitees is still unstated |
 | HR-0015 | No capability flag for transferring a marketing brand | Low | **RESOLVED** (0.11.0, `Identity.canOverseeMarketing`) |
+| HR-0016 | A marker sent without a usable cookie answers `SESSION_REPLACED` instead of `UNAUTHENTICATED` | Low | **OPEN** (0.13.0) |
 
 Note (not a request): a Manager who is a project member but not its manager receives 404 on the project. This matches the
 spec §05 matrix ("Read project: Managed"), so the UI's member picker may list managers whose membership does not grant them access.
 
 ---
 
-One request is open as of contract 0.12.0: **HR-0014** (Low), filed in the 0.8.0 sync check; its display part is addressed by `User.canResendInvite` (0.12.0). HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
+Two requests are open as of contract 0.13.0: **HR-0014** (Low, 0.8.0; display part addressed by `User.canResendInvite` in 0.12.0) and **HR-0016** (Low, new). HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
 
 ## Resolved requests (kept for traceability)
 
@@ -80,6 +81,32 @@ For Codex (coordination, not API gaps):
 3. **Product name.** The owner's brand is **milenvia** (logo/icon supplied by the owner). The frontend title, favicon, wordmark and authenticator
    issuer (`otpauth` issuer) now use it. No "Workbench" string exists in `apps/api`, `infra`, `db` or the contract. If the backend
    ever emits a product name (emails, exports, `otpauth`), use `milenvia`.
+
+## Sync check: 2026-12-10, contract 0.13.0 (BE-AUTH-04, latest login and password reset email)
+
+**Contract observed:** `openapi.yaml` 0.13.0, sha256 `5b613180090f48d8…` (LF, matches `api-handoff.md`), 100 operations; generated types `bf2afd106d673b50…`; contract commit `e176b2b`, backend `b47a6c3` (migration 014).
+`npm run typecheck` passed before any change: every addition is optional or a superset, so nothing failed and nothing used the new fields yet.
+
+**BE-AUTH-04 is done on the frontend** (evidence in [`status.md`](./status.md), design in [ADR 0002](./adr/0002-per-tab-session-marker.md)):
+- **Reset email:** *Send password reset email…* with confirmation, three delivery outcomes, reload after success, stale-row handling, and a shared `Retry-After` cooldown for invite, resend and reset.
+- **Session binding:** per-tab marker on every protected request and on EventSource; fresh-tab adoption, a displaced state that survives a refresh, scoped pre-login CSRF, and *Sign in again*.
+- **Replacement:** the notice and a local-only teardown (logout is never called).
+- **Detection:** BroadcastChannel rechecks, focus/visibility checks, and a bounded 30 s poll when no stream covers the session.
+- **Browser acceptance:** new `tests/e2e/sessions.spec.ts` (3 tests) covers two browsers, two cookie-sharing tabs, a marketing account without a stream, the winner's writes, and another user's session staying live.
+
+**Still BLOCKED / NOT RUN (not requests):** reset email to an authorized inbox through the deployed origin. An MFA failure in a second browser is unit-tested only.
+
+**Notes for Codex:**
+- The marker is stored in `sessionStorage` as the handoff asks. Our own rule previously banned `sessionStorage`; ADR 0002 records the exception (non-secret MAC, per tab) and awaits the human owner's confirmation.
+- E2E consequence of one session per account: a UI login as a seeded role replaces the session that `global-setup` saved, so specs now use throwaway accounts. With the new account-link limit (20/min/session) and the redeem limit (10/min/IP), the suite paces those calls itself.
+- A displaced tab's logout from a **separate browser** gets `403 BAD_CSRF` (its own cookie still matches its own marker, so the CSRF check runs first), not `401 SESSION_REPLACED`. Refused either way, and the UI never offers logout there.
+
+### HR-0016: A marker sent without a usable cookie answers `SESSION_REPLACED` (Low)
+
+- **Context:** `server.mjs` compares `X-Session-Instance` with `mac("instance:" + hash(cookie ?? ""))`. When a tab of the same browser signs out, the shared cookie is cleared. Other tabs still holding that session's marker then get `401 SESSION_REPLACED` on their next request, and would show "signed in somewhere else" for an ordinary sign-out.
+- **Frontend mitigation (in place):** the signing-out tab broadcasts `logout` with its marker. Tabs bound to it forget the marker and recheck, so they get `UNAUTHENTICATED` and the ordinary screen. If the broadcast is missed (closed channel, older tab), the wrong notice appears.
+- **Proposal:** answer `UNAUTHENTICATED` when there is no `pm_session` cookie, or when its session is unknown and not in `replaced_sessions`. Keep `SESSION_REPLACED` for a cookie whose session was replaced or a marker that names another live session.
+- **Acceptance test:** sign out in tab A; tab B, holding the same marker and no broadcast, gets `401 UNAUTHENTICATED`.
 
 ## Sync check: 2026-12-10, contract 0.12.0 (BE-INV-01, Gmail invitations)
 

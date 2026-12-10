@@ -3,12 +3,16 @@ import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { onUnauthorized } from '@/api/client';
 import { qk } from '@/api/query-keys';
+import { sessionInstance } from '@/api/session-instance';
 import { Button } from '@/design-system/button';
 import { Spinner } from '@/design-system/spinner';
 import { ErrorState } from '@/design-system/states';
-import { useSession } from './session';
+import { endSessionLocally, pendingSignOutDestination, useSession } from './session';
 
-/** Gate for authenticated routes. Any 401 anywhere drops the session and routes to sign-in. */
+/**
+ * Gate for authenticated routes. Any session-ending 401 anywhere drops the session and routes to sign-in;
+ * `SESSION_REPLACED` (0.13.0) additionally marks the tab displaced, so sign-in explains why.
+ */
 export function RequireAuth() {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -16,13 +20,15 @@ export function RequireAuth() {
 
   useEffect(
     () =>
-      onUnauthorized(() => {
+      onUnauthorized((error) => {
+        const replaced = error.code === 'SESSION_REPLACED';
         // Only react to a session that expired/was revoked. The bootstrap /auth/me 401 is the normal
         // "signed out" answer; clearing the cache there would cancel and refetch it in a loop.
-        if (!queryClient.getQueryData(qk.session())) return;
-        void queryClient.cancelQueries();
-        queryClient.clear();
-        queryClient.setQueryData(qk.session(), null);
+        if (!queryClient.getQueryData(qk.session())) {
+          if (replaced) sessionInstance.markDisplaced();
+          return;
+        }
+        endSessionLocally(queryClient, replaced ? 'replaced' : 'ended');
       }),
     [queryClient],
   );
@@ -34,7 +40,8 @@ export function RequireAuth() {
       </div>
     );
   }
-  if (session.isError) {
+  // A failed background recheck keeps the current identity; only a failed first bootstrap shows the error.
+  if (session.isError && !session.data) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
         <ErrorState error={session.error} onRetry={() => void session.refetch()} />
@@ -43,7 +50,7 @@ export function RequireAuth() {
   }
   if (!session.data) {
     const next = location.pathname + location.search;
-    return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
+    return <Navigate to={pendingSignOutDestination() ?? (next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`)} replace />;
   }
   return <Outlet />;
 }

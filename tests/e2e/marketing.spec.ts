@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
-import { apiAs, BASE, hasRole, loginFor, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { apiAs, BASE, hasRole, loginFor, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.9.0 browser acceptance, BE-MKT-01 (docs/backend/api-handoff.md, "Browser acceptance"), through the real UI
@@ -48,6 +48,7 @@ async function invite(name: string, role: string, address: string): Promise<stri
   await ceo.ctx.dispose();
   const anon = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const { csrfToken } = await (await anon.get('/api/v1/auth/csrf')).json();
+  await reserveRedeem();
   const redeem = await anon.post('/api/v1/auth/redeem', { headers: { 'X-CSRF-Token': csrfToken }, data: { token: res.json.token, password: PASSWORD } });
   expect(redeem.ok(), `redeem ${name}`).toBe(true);
   await anon.dispose();

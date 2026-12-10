@@ -1,0 +1,13 @@
+[Unit]
+Description=Deploy approved MileNVia main revisions
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/milenvia
+ExecStart=/usr/local/sbin/milenvia-update
+Environment=GIT_TERMINAL_PROMPT=0
+UMask=0077
+TimeoutStartSec=30min

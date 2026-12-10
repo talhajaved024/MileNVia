@@ -34,7 +34,10 @@ frontend performance.
   DTO aliases live only in `src/api/contract.ts`. Contract drift must surface as a typecheck error.
 - CSRF: `GET /auth/csrf` before login; afterwards use `Identity.csrfToken` (memory only) as `X-CSRF-Token`
   on unsafe requests. Cookies are HttpOnly and never read by JS. No credentials or tokens in browser storage
-  (ESLint forbids `localStorage`/`sessionStorage` except the non-sensitive UI-preferences module).
+  (ESLint forbids `localStorage`/`sessionStorage` except the non-sensitive UI-preferences module and the per-tab,
+  non-secret `sessionInstance` marker in `src/api/session-instance.ts`, ADR 0002).
+- One live session per account (0.13.0): protected requests send `X-Session-Instance`; `SESSION_REPLACED` ends the tab
+  locally with the notice and never calls logout. E2E specs must not sign seeded roles in again (use throwaway accounts).
 - Capabilities come from the server (`canCreateProject`, `canManageUsers`, `canManage`, `canEdit`, `canReview`).
   Hide/disable controls accordingly, but always handle 403/404 from the server.
 - Errors: 400 inline, 401 → session recovery, 403/404 → safe access state, 409 → code-specific conflict copy

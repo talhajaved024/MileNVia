@@ -111,7 +111,7 @@ function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
       { currentPassword: current, newPassword: next },
       {
         onSuccess: () => {
-          endLocalSession();
+          endLocalSession('/login?notice=password-changed');
           navigate('/login?notice=password-changed', { replace: true });
         },
         onError: (e) => {

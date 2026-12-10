@@ -1,10 +1,11 @@
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
-import { useLiveUpdates } from '@/api/live';
+import { useLiveState, useLiveUpdates } from '@/api/live';
 import { usePreferences } from '@/app/preferences';
 import { useAccess } from '@/auth/access';
 import { useSession } from '@/auth/session';
+import { useSessionWatch } from '@/auth/session-watch';
 import { Kbd } from '@/design-system/kbd';
 import { Sheet } from '@/design-system/sheet';
 import { MQ, useMediaQuery } from '@/lib/use-media-query';
@@ -35,6 +36,9 @@ export function AppShell() {
   const { software } = useAccess();
   // One authenticated SSE stream per session: resync → refetch visible queries; task.changed → invalidate that task's views.
   useLiveUpdates(software);
+  // 0.13.0: a replaced session is detected by the live stream when it is open, otherwise by a bounded identity check.
+  const live = useLiveState();
+  useSessionWatch(software && live === 'live');
   useAdoptServerPreferences();
 
   useEffect(() => {

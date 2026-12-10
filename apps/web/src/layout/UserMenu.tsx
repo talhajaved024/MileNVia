@@ -1,4 +1,4 @@
-import { LogOut, Monitor, Moon, Settings, Sun } from 'lucide-react';
+import { LogIn, LogOut, Monitor, Moon, Settings, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { usePreferences } from '@/app/preferences';
 import { useIdentity, useLogout } from '@/auth/session';
@@ -32,6 +32,8 @@ export function UserMenu() {
         </MenuRadioGroup>
         <MenuSeparator />
         <MenuItem onSelect={() => navigate('/settings')}><Settings aria-hidden="true" /> Settings</MenuItem>
+        {/* 0.13.0: one live session per account. Signing in again here ends the account's other sessions. */}
+        <MenuItem onSelect={() => navigate('/login?reauth=1')}><LogIn aria-hidden="true" /> Sign in again…</MenuItem>
         <MenuItem
           onSelect={() =>
             logout.mutate(undefined, {

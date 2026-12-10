@@ -4,11 +4,15 @@
  * - `task.changed` {taskId}: invalidate that task's views, coalesced in a short window to avoid query storms.
  * EventSource reconnects by itself and resends Last-Event-ID. If the stream closes (e.g. 429, server restart),
  * we reconnect with exponential backoff (2s → 60s) and expose `polling` so views can fall back to bounded polling.
+ * - `session.replaced` (0.13.0): another login replaced this tab's session. The stream is closed and the session is
+ *   ended locally with the replacement notice, unless this tab has signed in again since the stream opened.
  */
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
-import { API_BASE } from './client';
+import { eventsUrl, reportUnauthorized } from './client';
+import { ApiError } from './errors';
 import { qk } from './query-keys';
+import { sessionInstance } from './session-instance';
 
 export type LiveState = 'connecting' | 'live' | 'polling';
 let state: LiveState = 'connecting';
@@ -72,7 +76,15 @@ export function useLiveUpdates(enabled = true) {
 
     const connect = () => {
       setState('connecting');
-      source = new EventSource(`${API_BASE}/events`, { withCredentials: true });
+      const marker = sessionInstance.get();
+      source = new EventSource(eventsUrl(marker), { withCredentials: true });
+      source.addEventListener('session.replaced', () => {
+        disposed = true;
+        source?.close();
+        clearTimeout(reconnectTimer);
+        if (marker !== sessionInstance.get()) return; // an event for the session this tab has already left
+        reportUnauthorized(new ApiError({ kind: 'unauthenticated', status: 401, code: 'SESSION_REPLACED', message: 'Session replaced' }));
+      });
       source.addEventListener('open', () => {
         retry = 0;
         setState('live');

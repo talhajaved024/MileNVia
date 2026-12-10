@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { apiAs, stateFile, uniqueKey } from './fixtures';
+import { apiAs, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.12.0 browser acceptance, BE-INV-01 (docs/backend/api-handoff.md), through the real UI and API.
@@ -59,6 +59,7 @@ test('manual delivery: invite shows the link once and the row reads "Invitation 
   await invite.getByLabel('Name').fill(person.name);
   await invite.getByLabel('Email').fill(person.email);
   await invite.getByLabel('Role').selectOption({ label: 'Junior Developer' });
+  await reserveAccountLink();
   await invite.getByRole('button', { name: 'Create invitation' }).click();
 
   const link = page.getByRole('dialog', { name: 'Invitation link' });
@@ -80,6 +81,7 @@ test('resend issues a new link and invalidates the previous one; a stale row is 
   await page.goto('/admin?tab=users&dept=software');
   const confirm = await openResend(page);
   await expectAxeClean(page);
+  await reserveAccountLink();
   await confirm.getByRole('button', { name: 'Resend invitation' }).click();
   const link = page.getByRole('dialog', { name: `New invitation link for ${person.name}` });
   await expect(link).toContainText('The previous link no longer works.');
@@ -104,6 +106,7 @@ test('resend issues a new link and invalidates the previous one; a stale row is 
   // The UI still holds the previous version: STALE_VERSION closes the confirmation and reloads People.
   const reloaded = page.waitForResponse((r) => r.url().includes('/api/v1/users?') && r.request().method() === 'GET');
   const confirmAgain = await openResend(page);
+  await reserveAccountLink();
   await confirmAgain.getByRole('button', { name: 'Resend invitation' }).click();
   await expect(page.getByText(`${person.name} changed since this list loaded`, { exact: true })).toBeVisible();
   await expect(confirmAgain).toBeHidden();
@@ -121,6 +124,7 @@ test('signed-out redemption of the newest link; old links and reuse fail; resend
     await page.goto(`/redeem?token=${encodeURIComponent(token)}`);
     await page.getByLabel('New password').fill(PASSWORD);
     await page.getByLabel('Confirm password').fill(PASSWORD);
+    await reserveRedeem();
     await page.getByRole('button', { name: 'Set password' }).click();
   };
 
@@ -142,6 +146,7 @@ test('signed-out redemption of the newest link; old links and reuse fail; resend
   await reusePage.goto(`/redeem?token=${encodeURIComponent(newest)}`);
   await reusePage.getByLabel('New password').fill(PASSWORD);
   await reusePage.getByLabel('Confirm password').fill(PASSWORD);
+  await reserveRedeem();
   await reusePage.getByRole('button', { name: 'Set password' }).click();
   await expect(reusePage.getByText('This link has expired or was already used.')).toBeVisible();
   await again.close();
@@ -153,7 +158,7 @@ test('signed-out redemption of the newest link; old links and reuse fail; resend
   const row = await findRow(ceoPage);
   await expect(row.getByText('Invitation pending')).toHaveCount(0);
   await row.getByRole('button', { name: `Actions for ${person.name}` }).click();
-  await expect(ceoPage.getByRole('menuitem', { name: /Create password reset link/ })).toBeVisible();
+  await expect(ceoPage.getByRole('menuitem', { name: /Send password reset email/ })).toBeVisible();
   await expect(ceoPage.getByRole('menuitem', { name: /Resend invitation/ })).toHaveCount(0);
   await ceoContext.close();
 
