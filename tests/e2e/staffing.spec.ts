@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
-import { apiAs, BASE, reserveAccountLink, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { apiAs, BASE, loadUntil, reserveAccountLink, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.8.0 browser acceptance (docs/backend/api-handoff.md, "Team Lead, staffing and specialties"), through the
@@ -72,11 +72,7 @@ const personRow = (scope: Page | Locator, name: string): Locator => scope.getByR
 async function showPerson(page: Page, name: string): Promise<Locator> {
   const row = personRow(page.getByRole('list', { name: 'Software Development people' }), name);
   const more = page.getByRole('button', { name: 'More Software Development people' });
-  for (let i = 0; i < 20 && !(await row.count()); i++) {
-    if (!(await more.isVisible())) break;
-    await more.click();
-    await expect(more.or(row).first()).toBeVisible();
-  }
+  await loadUntil(row, more);
   return row;
 }
 

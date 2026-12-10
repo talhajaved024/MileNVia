@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { apiAs, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
+import { apiAs, loadUntil, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Contract 0.12.0 browser acceptance, BE-INV-01 (docs/backend/api-handoff.md), through the real UI and API.
@@ -33,10 +33,7 @@ async function findRow(page: Page) {
   const row = softwareRow(page);
   const more = page.getByRole('button', { name: 'More Software Development people' });
   await expect(page.getByRole('list', { name: 'Software Development people' })).toBeVisible();
-  while ((await row.count()) === 0 && (await more.count()) > 0) {
-    await more.click();
-    await expect(more.or(row)).toBeVisible();
-  }
+  await loadUntil(row, more);
   await expect(row).toBeVisible();
   return row;
 }

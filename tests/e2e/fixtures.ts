@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { type APIRequestContext, expect, request, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, request, test } from '@playwright/test';
 
 /**
  * Seeded role logins; contract 0.8.0 adds `team_lead`, 0.9.0 the two marketing roles, 0.11.0 the marketing department
@@ -71,6 +71,22 @@ export const reserveRedeem = () => reserve('redeem', 10);
 /** Call before every invite, resend or password reset a role's stored session sends (API or UI). */
 export const reserveAccountLink = (role: RoleName = 'ceo') => reserve(`account-link:${role}`, 20);
 const ACCOUNT_LINK = /^\/users\/(invite|[^/]+\/resend-invite|[^/]+\/password-reset)$/;
+
+/**
+ * Paged lists (People: 25 a page, oldest first) — click "More" until `row` is present or the last page is loaded.
+ * Between clicks it waits for the list to settle: the row is there, the button is idle again, or the button is gone
+ * (the last page arrived). Clicking a busy button that then disappears with the last page would otherwise hang.
+ */
+export async function loadUntil(row: Locator, more: Locator): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    await expect(async () => {
+      const settled = (await row.count()) > 0 || (await more.count()) === 0 || (await more.isEnabled({ timeout: 500 }).catch(() => false));
+      expect(settled, 'list settles after loading a page').toBe(true);
+    }).toPass({ timeout: 30_000 });
+    if ((await row.count()) > 0 || (await more.count()) === 0) return;
+    await more.click({ timeout: 5_000 }).catch(() => undefined); // re-rendered by a refetch: settle and look again
+  }
+}
 
 export const uniqueKey = (prefix = 'E') => `${prefix}${Date.now().toString(36).toUpperCase().slice(-6)}`.slice(0, 10);
 

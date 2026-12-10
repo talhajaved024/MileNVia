@@ -15,6 +15,41 @@ project, volumes and loopback listener.
 | PM Docker subnets | `172.29.64.0/24` (API, internal), `172.29.65.0/24` (Nginx-facing bridge) |
 | Timers | `milenvia-update.timer` (every 2 min), `milenvia-backup.timer` (02:45 daily) |
 
+## Deployment status: resume here (paused 2026-12-10)
+
+Nothing is installed on the VPS yet. No `production` branch exists, so nothing can deploy.
+
+**Done**
+- Deployment files: `infra/Caddyfile` (cache headers, missing-asset 404, live-stream flushing), `infra/hostinger/*`
+  (domain from `.env`, `production`-branch updater, nightly backup script and timer), `.gitattributes` (LF for scripts).
+- CI (`.github/workflows/verify.yml`): `promote` job moves `production` after all jobs pass; cache-header checks on the
+  VPS proxy layout; Playwright `github` reporter so failures show as public annotations; one retry in CI.
+- Local rehearsal on Docker Desktop with the exact Hostinger Compose layout plus an Nginx copy of `pm.nginx.conf`:
+  15/15 smoke checks passed (SPA, cache headers, CSP, CEO login with TOTP, Secure/HttpOnly cookie, live stream through
+  Caddy and Nginx+Caddy with zstd), nightly backup + verify + pruning, offline `upgrade` + restart healthy.
+- CI-equivalent browser suite locally (`npm run test:browser`): 64/64 passed.
+
+**CI on GitHub is paused.** `verify.yml` runs only when started by hand (`on: workflow_dispatch`), so pushes start no
+runs. The last runs (`c4a4d94`, `a6f5ae3`) failed in `staffing.spec.ts` "CEO invites with a specialty…": a paging race
+in the test that only shows on GitHub's slower runners (a click on a busy *More* button that then disappears with the
+last page). Fixed with `loadUntil()` in `tests/e2e/fixtures.ts`, used by `staffing.spec.ts` and `invitations.spec.ts`;
+not yet confirmed on GitHub.
+
+**Resume in this order**
+1. **Re-enable CI:** restore `on: [push, pull_request]` in `.github/workflows/verify.yml`, commit and push to `main`.
+   Watch the run: it must pass all three jobs, and `promote` must create the `production` branch.
+2. **DNS (hPanel), blocking TLS:** `pm.brandmatrix.net` still resolves to Hostinger shared hosting/CDN (`145.79.x.x`,
+   `2a02:4780:…`, `Server: hcdn`). Delete the subdomain website and every `pm` A/AAAA/CNAME record, add
+   `A pm 72.62.248.232`. Check: `nslookup pm.brandmatrix.net ns1.dns-parking.com` shows only `72.62.248.232`.
+3. **VPS read-only checks** (step 2 below). The owner was asked to paste the output; not received yet.
+4. Steps 3–7 below, one at a time.
+
+**Gmail:** the owner confirmed on 2026-12-10 that invitation and password-reset emails arrive in a real Gmail inbox
+from the local environment (the earlier 535 is resolved). On the VPS, enter the same `GMAIL_USER` and App Password in
+`/opt/milenvia/.env` with `nano` on the server (step 3), never in chat or Git, then verify one real invite and reset.
+
+**Open decisions:** off-host backup destination (until then backups share the VPS disk); production CEO email.
+
 ## How a change reaches production
 
 1. Commit and push to `main` (or merge a pull request into it).

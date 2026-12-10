@@ -1,5 +1,7 @@
 name: Verify workspace
-on: [push, pull_request]
+# Paused 2026-12-10 until the VPS is ready (docs/backend/hostinger.md, "resume here"). Restore:
+# on: [push, pull_request]
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
