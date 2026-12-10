@@ -323,6 +323,11 @@ test("all six software roles exercise each authenticated software operation at i
       {},
       { email: "invite@dev.invalid", name: "Invite", role: "junior" },
     );
+    check("resendInvite", chief, { user: spare }, v, {}, () => {
+      db.prepare(
+        "UPDATE users SET active=0,password_hash='invited' WHERE public_id=?",
+      ).run(spare);
+    });
     for (const op of ["resetToken", "deactivate", "changeRole"])
       check(op, chief, { user: spare }, { ...v, role: "senior" });
     check(

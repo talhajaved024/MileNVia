@@ -10,7 +10,7 @@
     "node": ">=26.13.0 <27"
   },
   "scripts": {
-    "dev": "node apps/api/dev.mjs",
+    "dev": "node --env-file-if-exists=.env apps/api/dev.mjs",
     "start": "node apps/api/server.mjs",
     "test": "node --test --test-isolation=none apps/api/test/*.test.mjs",
     "contracts": "openapi-typescript packages/contracts/openapi.yaml -o packages/contracts/generated/index.d.ts",

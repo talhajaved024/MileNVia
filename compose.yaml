@@ -18,10 +18,12 @@ services:
       HOST: 0.0.0.0
       PORT: 3001
       TRUSTED_PROXY: 172.29.64.10
+      GMAIL_USER: ${GMAIL_USER:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
       ORIGIN: https://${DOMAIN:?Set DOMAIN}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
     volumes: [database:/data/db, uploads:/data/uploads, results:/data/results, backups:/backups]
-    networks: [private]
+    networks: [private, mail_egress]
     healthcheck:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -45,6 +47,7 @@ services:
         ipv4_address: 172.29.64.10
 networks:
   ingress: {}
+  mail_egress: {}
   private:
     internal: true
     ipam:

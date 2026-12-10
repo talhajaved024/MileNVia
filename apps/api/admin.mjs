@@ -22,11 +22,12 @@ export function admin({
   db,
 }) {
   const userSelect =
-    "SELECT id,public_id,name,active,role,domain,specialty,version FROM users WHERE 1";
+    "SELECT id,public_id,name,active,role,domain,specialty,version,(active=0 AND password_hash='invited') pending FROM users WHERE 1";
   const userDto = (u) => ({
     id: u.public_id,
     name: u.name,
     active: !!u.active,
+    canResendInvite: !!u.pending,
     role: u.role,
     domain: u.domain,
     specialty: u.specialty,
@@ -100,10 +101,18 @@ export function admin({
         "invited",
         now,
       );
-      return issue(row.lastInsertRowid, id, "invite");
+      return invitation(row.lastInsertRowid, id);
     }
     const u = one(userSelect + " AND public_id=$id", { id: params.user });
     if (u.version !== body.expectedVersion) fail(409, "STALE_VERSION");
+    if (op === "resendInvite") {
+      if (!u.pending) fail(409, "INVITE_NOT_PENDING");
+      sql("UPDATE users SET version=version+1,updated_at=? WHERE id=?").run(
+        now,
+        u.id,
+      );
+      return invitation(u.id, u.public_id);
+    }
     if (op === "changeSpecialty") {
       if (body.specialty && !specialties[u.domain].includes(body.specialty))
         fail(400, "INVALID_SPECIALTY");
@@ -167,6 +176,10 @@ export function admin({
     audit(u.public_id);
     return userDto(one(userSelect + " AND public_id=$id", { id: params.user }));
   });
+  function invitation(uid, id) {
+    const { email } = sql("SELECT email FROM users WHERE id=?").get(uid);
+    return { ...issue(uid, id, "invite"), email };
+  }
   function issue(uid, id, purpose) {
     const raw = token(),
       expiresAt = now + 3600000;

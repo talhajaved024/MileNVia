@@ -23,3 +23,14 @@ test("marketing tracker handoff example conforms to the published response", () 
   );
   assertSchema({ $ref: "#/components/schemas/MarketingTask" }, example);
 });
+test("Gmail handoff example conforms to the invitation response", () => {
+  const example = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../packages/contracts/fixtures/invitation-delivery.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  assertSchema({ $ref: "#/components/schemas/InvitationDelivery" }, example);
+});

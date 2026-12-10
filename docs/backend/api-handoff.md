@@ -1,6 +1,14 @@
-# API handoff 0.11.0
+# API handoff 0.12.0
 
-Use packages/contracts/openapi.yaml as the canonical contract. JSON syntax is valid YAML. Import paths and components from @pm/contracts. Run npm run contracts to regenerate and npm run contracts:check to detect drift. The contract SHA-256 is b3d5f3fae5848c9e93cdf79b4653e6db809415754c6147eceaebf2ff7b7810b0. The shared checkout has no commit SHA.
+Use packages/contracts/openapi.yaml as the canonical contract. JSON syntax is valid YAML. Import paths and components from @pm/contracts. Run npm run contracts to regenerate and npm run contracts:check to detect drift. Contract commit `6fee527534e99549cacba703acd0d0566019b95c` is on the local branch `backend/gmail-invitations`. The contract SHA-256 is `32b25834e2f5d3b67da9215c21e279e3032323a7a9800517e4049156bc54f623` (LF).
+
+## BE-INV-01 / Gmail invitations / Codex to Claude / High priority
+
+**People screen.** The current CEO create flow opens the copy-link dialog for every invitation. Use the generated `InvitationDelivery` response for both department and CEO invites. On `accepted`, close the dialog and confirm that Gmail accepted the invitation for the registered address. On `unconfirmed`, explain that registration was saved and email delivery could not be confirmed. On `manual`, keep the existing secure link-sharing dialog. The CEO may still copy a valid link after an unconfirmed send. Avoid automatic retries of either write. See `packages/contracts/fixtures/invitation-delivery.json`.
+
+**Resend.** Show "Resend invitation" when the People row has `canResendInvite === true`. Confirm that sending a new link invalidates the previous one. Call `POST /api/v1/users/{user}/resend-invite` with the row's `expectedVersion` and existing CSRF header. The API looks up the recipient. Invalidate the People query after every successful write, including `unconfirmed`. On `409 STALE_VERSION` or `409 INVITE_NOT_PENDING`, reload the row. If a request times out, reload People before the CEO decides whether to resend. Each link expires after one hour. Password resets keep their current operation and response.
+
+**Browser acceptance pending.** With an owner-authorized test mailbox, create a pending user as CEO, confirm the email arrives at the saved address, resend, open the newest link in a signed-out browser and set a password. Verify the old link and reuse fail, login succeeds, and the resend action disappears. Check feedback for manual and unconfirmed delivery against isolated backend configurations. Record browser evidence with tokens and credentials redacted before human review.
 
 ## Claude handoff for Brand Tracker and Analytics
 

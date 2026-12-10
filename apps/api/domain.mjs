@@ -707,6 +707,7 @@ export function domain(db, secret, production = false) {
       [
         "users",
         "invite",
+        "resendInvite",
         "deactivate",
         "changeRole",
         "changeSpecialty",

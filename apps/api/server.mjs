@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, access, unlink } from "node:fs/promises";
 import { receive, readObject } from "./files.mjs";
+import { gmailInviteSender } from "./invite-mail.mjs";
 import { startJobs } from "./jobs.mjs";
 import Fastify, { LogController } from "fastify";
 import { readFileSync } from "node:fs";
@@ -50,6 +51,7 @@ export async function build({
   production = false,
   logger = false,
   trustedProxy = false,
+  sendInvite = null,
   uploads = join(dirname(file), "uploads"),
   backups = join(dirname(file), "backups"),
   results = join(dirname(file), "results"),
@@ -455,6 +457,25 @@ export async function build({
             key,
             requestId: req.id,
           });
+          if (id === "invite" || id === "resendInvite") {
+            const { email, ...invite } = result;
+            let delivery = "manual";
+            if (sendInvite) {
+              const link = new URL("/redeem", origin);
+              link.searchParams.set("token", invite.token);
+              try {
+                await sendInvite(email, link.href);
+                delivery = "accepted";
+              } catch {
+                req.log.warn(
+                  { requestId: req.id },
+                  "Gmail invite acceptance unconfirmed",
+                );
+                delivery = "unconfirmed";
+              }
+            }
+            return { ...invite, delivery };
+          }
           if (id === "logout")
             reply.header("set-cookie", cookie("pm_session", "", 0));
           return result;
@@ -475,6 +496,7 @@ if (
     origin: process.env.ORIGIN,
     production,
     logger: true,
+    sendInvite: gmailInviteSender(process.env),
     uploads: process.env.UPLOADS_DIR,
     backups: process.env.BACKUPS_DIR,
     results: process.env.RESULTS_DIR,
