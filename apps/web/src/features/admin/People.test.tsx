@@ -34,11 +34,15 @@ function stubApi(opts: { write?: (c: Call) => Response; list?: (domain: string |
       const url = new URL(String(input instanceof Request ? input.url : input), 'http://localhost');
       const call: Call = { method: init.method ?? 'GET', path: url.pathname.replace(/^\/api\/v1/, ''), query: url.searchParams, body: init.body ? JSON.parse(String(init.body)) : undefined };
       calls.push(call);
+      if (call.method !== 'GET' && opts.write) {
+        const response = opts.write(call);
+        if (response.status === 599) throw new TypeError('Failed to fetch'); // lost response (timeout / dropped connection)
+        return response;
+      }
       if (call.method === 'GET' && call.path === '/users') {
         const domain = url.searchParams.get('domain');
         return json(200, { items: opts.list ? opts.list(domain) : (PEOPLE[domain ?? ''] ?? []), hasMore: false, nextCursor: null });
       }
-      if (call.method !== 'GET' && opts.write) return opts.write(call);
       return apiError(404, 'NOT_FOUND');
     }),
   );
@@ -91,7 +95,7 @@ describe('People by department (0.10.0)', () => {
   });
 
   it('invites into a department: department first, its roles and specialties only, a change clears both', async () => {
-    const calls = stubApi({ write: () => json(200, { id: 'n1', token: 't', expiresAt: Date.now() + 1e6 }) });
+    const calls = stubApi({ write: () => json(200, { id: 'n1', token: 't', expiresAt: Date.now() + 1e6, delivery: 'manual' }) });
     renderPeople();
     fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invite a person' });
@@ -137,7 +141,7 @@ describe('People by department (0.10.0)', () => {
   });
 
   it('keeps CEO invitations in the organization section, with no role or specialty choice', async () => {
-    const calls = stubApi({ write: () => json(200, { id: 'n2', token: 't', expiresAt: Date.now() + 1e6 }) });
+    const calls = stubApi({ write: () => json(200, { id: 'n2', token: 't', expiresAt: Date.now() + 1e6, delivery: 'manual' }) });
     renderPeople();
     fireEvent.click(await screen.findByRole('button', { name: 'Invite CEO' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invite a CEO' });
@@ -148,6 +152,15 @@ describe('People by department (0.10.0)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
     await screen.findByRole('dialog', { name: 'Invitation link' });
     expect(calls.find((c) => c.path === '/users/invite')?.body).toEqual({ name: 'Co CEO', email: 'co@example.test', domain: 'organization', role: 'ceo' });
+  });
+
+  it('never offers resend on an active account without the capability', async () => {
+    stubApi();
+    renderPeople();
+    const software = await screen.findByRole('list', { name: 'Software Development people' });
+    fireEvent.pointerDown(within(software).getByRole('button', { name: 'Actions for Sam Senior' }), { button: 0, ctrlKey: false });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: /Resend invitation/ })).toBeNull();
   });
 
   it('limits row actions to the saved domain: same-domain roles, domain specialties, none for a CEO', async () => {
@@ -172,5 +185,155 @@ describe('People by department (0.10.0)', () => {
     renderPeople();
     const software = await screen.findByRole('list', { name: 'Software Development people' });
     expect(within(software).getByText('Lee Legacy')).toBeInTheDocument();
+  });
+});
+
+describe('Invitation delivery and resend (0.12.0, BE-INV-01)', () => {
+  const delivery = (d: string) => json(200, { id: 'n9', token: 'tok-9', expiresAt: Date.now() + 3.6e6, delivery: d });
+  const usersFetches = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path === '/users').length;
+
+  async function inviteSenior(email = 'new@example.test') {
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invite a person' });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Nia New' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Email/), { target: { value: email } });
+    fireEvent.change(within(dialog).getByLabelText(/^Role/), { target: { value: 'senior' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
+    return dialog;
+  }
+
+  it('accepted: closes the invite dialog, confirms the address, shows no link and reloads People', async () => {
+    const calls = stubApi({ write: () => delivery('accepted') });
+    renderPeople();
+    await screen.findByText('Sam Senior');
+    const before = usersFetches(calls);
+    const dialog = await inviteSenior();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(await screen.findByText('Invitation emailed')).toBeInTheDocument();
+    expect(screen.getByText(/Gmail accepted the invitation for new@example\.test/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+  });
+
+  it('unconfirmed: says registration was saved and keeps the link available to copy (axe clean)', async () => {
+    stubApi({ write: () => delivery('unconfirmed') });
+    renderPeople();
+    await inviteSenior();
+    const linkDialog = await screen.findByRole('dialog', { name: 'Email delivery not confirmed' });
+    expect(within(linkDialog).getByText(/Nia New was registered, but delivery of the email to new@example\.test could not be confirmed/)).toBeInTheDocument();
+    expect(within(linkDialog).getByText(/\/redeem\?token=tok-9/)).toBeInTheDocument();
+    expect(within(linkDialog).getByRole('button', { name: /Copy link/ })).toBeInTheDocument();
+    await expectNoAxeViolations(linkDialog);
+  });
+
+  it('a lost invite response reloads People and warns the invitation may exist, without resending', async () => {
+    const calls = stubApi({ write: () => new Response(null, { status: 599 }) });
+    renderPeople();
+    await screen.findByText('Sam Senior');
+    const before = usersFetches(calls);
+    const dialog = await inviteSenior();
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/may already have been created/);
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+    expect(calls.filter((c) => c.path === '/users/invite')).toHaveLength(1);
+  });
+
+  const PENDING = user({ id: 'p1', name: 'Pat Pending', role: 'junior', domain: 'software', active: false, version: 3, canResendInvite: true });
+  const GONE = user({ id: 'd1', name: 'Dee Gone', role: 'junior', domain: 'software', active: false });
+  const withPending = (domain: string | null) => (domain === 'software' ? [PENDING, GONE] : (PEOPLE[domain ?? ''] ?? []));
+
+  async function openResend() {
+    const software = await screen.findByRole('list', { name: 'Software Development people' });
+    fireEvent.pointerDown(within(software).getByRole('button', { name: 'Actions for Pat Pending' }), { button: 0, ctrlKey: false });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent?.trim())).toEqual(['Resend invitation…']);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Resend invitation/ }));
+    return screen.findByRole('alertdialog', { name: 'Resend the invitation to Pat Pending?' });
+  }
+
+  it('marks pending invitations apart from deactivated accounts and offers only resend for them', async () => {
+    stubApi({ list: withPending });
+    const { container } = renderPeople();
+    const software = await screen.findByRole('list', { name: 'Software Development people' });
+    const rowOf = (name: string) => within(software).getAllByRole('listitem').find((li) => within(li).queryByText(name)) ?? software;
+    const pendingRow = rowOf('Pat Pending');
+    const goneRow = rowOf('Dee Gone');
+    expect(pendingRow).not.toBe(software);
+    expect(goneRow).not.toBe(software);
+    expect(within(pendingRow).getByText('Invitation pending')).toBeInTheDocument();
+    expect(within(pendingRow).queryByText('Deactivated')).toBeNull();
+    expect(within(goneRow).getByText('Dee Gone')).toBeInTheDocument();
+    expect(within(goneRow).getByText('Deactivated')).toBeInTheDocument();
+    expect(within(goneRow).queryByRole('button')).toBeNull();
+    await expectNoAxeViolations(container);
+    const confirm = await openResend();
+    expect(within(confirm).getByText(/previous link stops working/)).toBeInTheDocument();
+    await expectNoAxeViolations(confirm);
+  });
+
+  it('resends with the row version, confirms acceptance and reloads People', async () => {
+    const calls = stubApi({ list: withPending, write: () => delivery('accepted') });
+    renderPeople();
+    const confirm = await openResend();
+    const before = usersFetches(calls);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Resend invitation' }));
+    expect(await screen.findByText('Invitation resent')).toBeInTheDocument();
+    expect(screen.getByText(/address registered for Pat Pending.*previous link no longer works/)).toBeInTheDocument();
+    const write = calls.find((c) => c.method === 'POST');
+    expect(write?.path).toBe('/users/p1/resend-invite');
+    expect(write?.body).toEqual({ expectedVersion: 3 });
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+  });
+
+  it('a manual resend shows the new link; an unconfirmed one keeps it copyable', async () => {
+    let next = 'manual';
+    stubApi({ list: withPending, write: () => delivery(next) });
+    renderPeople();
+    fireEvent.click(within(await openResend()).getByRole('button', { name: 'Resend invitation' }));
+    const manual = await screen.findByRole('dialog', { name: 'New invitation link for Pat Pending' });
+    expect(within(manual).getByText(/previous link no longer works/)).toBeInTheDocument();
+    fireEvent.click(within(manual).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(manual).not.toBeInTheDocument());
+
+    next = 'unconfirmed';
+    fireEvent.click(within(await openResend()).getByRole('button', { name: 'Resend invitation' }));
+    const unconfirmed = await screen.findByRole('dialog', { name: 'Email delivery not confirmed' });
+    expect(within(unconfirmed).getByText(/A new invitation was created, but delivery/)).toBeInTheDocument();
+    expect(within(unconfirmed).getByRole('button', { name: /Copy link/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['INVITE_NOT_PENDING', 'Invitation no longer pending'],
+    ['STALE_VERSION', 'Pat Pending changed since this list loaded'],
+  ])('409 %s closes the confirmation and reloads the row', async (code, title) => {
+    const calls = stubApi({ list: withPending, write: () => apiError(409, code) });
+    renderPeople();
+    const confirm = await openResend();
+    const before = usersFetches(calls);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Resend invitation' }));
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('a lost resend response reloads People before the CEO decides, and is not retried', async () => {
+    const calls = stubApi({ list: withPending, write: () => new Response(null, { status: 599 }) });
+    renderPeople();
+    const confirm = await openResend();
+    const before = usersFetches(calls);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Resend invitation' }));
+    expect(await screen.findByText('Resend not confirmed')).toBeInTheDocument();
+    await waitFor(() => expect(usersFetches(calls)).toBeGreaterThan(before));
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('a failed resend for another reason keeps the confirmation open', async () => {
+    stubApi({ list: withPending, write: () => apiError(403, 'FORBIDDEN') });
+    renderPeople();
+    const confirm = await openResend();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Resend invitation' }));
+    expect(await screen.findByText('Invitation not resent')).toBeInTheDocument();
+    expect(confirm).toBeInTheDocument();
   });
 });

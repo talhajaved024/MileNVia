@@ -122,7 +122,7 @@ export function ProjectCalendar() {
                     return (
                       <td key={d} className={cn('h-28 border border-border p-1 align-top', outside && 'bg-surface-2/50')}>
                         <div className="flex items-center justify-between px-1">
-                          <span className={cn('tabular text-xs', outside ? 'text-muted' : 'font-medium', isToday && 'rounded-full bg-accent px-1.5 text-on-accent')}>
+                          <span className={cn('tabular text-xs', outside ? 'text-muted' : 'font-medium', isToday && 'rounded-full bg-accent px-1.5 text-accent-ink')}>
                             {Number(d.slice(8))}{isToday ? <span className="sr-only"> (today)</span> : null}
                           </span>
                         </div>

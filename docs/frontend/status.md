@@ -1,7 +1,7 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-09 · Contract `@pm/contracts` **0.11.0** (sha256 `b3d5f3fa…`) · Git SHA: none
-(no commits). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
+Owner: Claude Code · Updated 2026-12-10 · Contract `@pm/contracts` **0.12.0** (sha256 `32b25834…`) · Contract commit
+`6fee527` on `backend/gmail-invitations` (frontend changes below are uncommitted). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
 > This is frontend evidence only. It does not establish product or deployment readiness. The spec §14 combined release
@@ -11,10 +11,10 @@ passes while the rest is not built yet.
 
 | Item | Observed | Recorded in `handoff-requests.md` | Result |
 |---|---|---|---|
-| `packages/contracts/openapi.yaml` | **0.11.0**, sha256 `b3d5f3fae5848c9e…`, 99 operations (generated types `a0a93140723492f0…`); adds the `marketing_department_manager` role, `Identity.canOverseeMarketing`, the `web_development` specialty, four more marketing statuses, `creatorId`/`canDelete` on tracker rows, `DELETE /marketing/tasks/{t}`, `forTask` on `/marketing/people`, `GET /analytics/software` and `GET /marketing/analytics`; migration 013 | 0.11.0, `b3d5f3fae5848c9e…` | Before any change, `npm run typecheck` reported the role, specialty and status maps and the two tracker fixtures, as Codex predicted; fixed (below) |
-| `docs/backend/status.md` | Updated 2026-12-09 for 0.11.0; lists the web typecheck as FAIL (Claude-owned) and browser acceptance as NOT RUN | — | Both now done on the frontend (below) |
-| `docs/backend/api-handoff.md` | 0.11.0: **BE-MKT-03** marketing hierarchy, task changes and workspace analytics (earlier: BE-PEOPLE-02, BE-MKT-01, BE-NOTIF-01) | Implemented | In sync |
-| Open handoff requests | HR-0014 (Low), **HR-0015** (Low, new) | HR-0014, HR-0015 | See `handoff-requests.md` |
+| `packages/contracts/openapi.yaml` | **0.12.0**, sha256 `32b25834e2f5d3b6…` (LF), 100 operations (generated types `fc62c0380f3135d4…`); `POST /users/invite` now returns `InvitationDelivery` (`delivery: accepted\|unconfirmed\|manual`), new `POST /users/{user}/resend-invite` (`resendInvite`, `{expectedVersion}`), optional `User.canResendInvite` | 0.12.0, `32b25834…` | `npm run typecheck` passed before any change (`InvitationDelivery` extends the old `Invite` shape), so nothing broke, and nothing used the new fields yet. Implemented (below) |
+| `docs/backend/status.md` | Updated 2026-12-10 for 0.12.0; Gmail SMTP login BLOCKED (535); Claude's browser integration NOT RUN | — | Browser integration done for `manual` delivery (below); live Gmail still BLOCKED |
+| `docs/backend/api-handoff.md` | 0.12.0: **BE-INV-01** Gmail invitations (delivery feedback, resend) | Implemented | In sync |
+| Open handoff requests | HR-0014 (Low), now largely addressed by `canResendInvite` | HR-0014 | See `handoff-requests.md` |
 
 ## Environment of the recorded run
 
@@ -32,16 +32,28 @@ passes while the rest is not built yet.
 |---|---|---|---|
 | Strict typecheck (app, configs, E2E) | `npm run typecheck` | 0 errors | PASS |
 | Lint, zero warnings | `npm run lint` | 0 problems | PASS |
-| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker incl. delete, People by department, analytics) | `npm test` | 14 files, **125 tests passed** | PASS |
+| Unit / component (incl. axe, token contrast, charts, error catalog, staffing, marketing tracker incl. delete, People by department and invitation delivery/resend, analytics) | `npm test` | 14 files, **136 tests passed** | PASS |
 | Production build | `npm run build` | built; dev gallery absent from `dist` | PASS |
-| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **184.7 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.4 KB; AdminPage 6.1 KB; the analytics page is smaller) | PASS |
-| Browser E2E: **production build** against the real **0.11.0** API (fresh isolated DB seeded with all nine roles, API :3101, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | **58 passed / 0 failed** (5.5 min): analytics 6, auth 4, features 9, marketing 8, people 4, responsive+a11y 14 (now including both analytics routes), staffing 6, workflow 7. Dark-theme checks render dark (bug 12) | PASS |
+| Initial JS budget ≤ 250 KB gzip | `npm run bundle:report` | **184.8 KB** initial (largest lazy chunks: TaskDetail 13.5 KB; MarketingPage 9.4 KB; AdminPage 6.9 KB; the analytics page is smaller) | PASS |
+| Browser E2E: **production build** against the real **0.12.0** API (fresh isolated DB seeded with all nine roles, API :3101 with `GMAIL_USER`/`GMAIL_APP_PASSWORD` blank so delivery is `manual` and no mail is sent, `vite preview` :5175) | `PM_E2E_BASE_URL=http://localhost:5175 PM_E2E_CREDENTIALS=… npx playwright test` | Full run: **55 passed / 1 failed / 5 did not run** (5.5 min). The failure was `workflow.spec.ts` "CEO adds members…" (the *added* toast was not seen within 5 s after a shared-assignment confirmation; staffing code is unchanged); the 5 not run are the serial tests after it. Re-run `npx playwright test workflow` on the same stack: **7/7 passed**. Includes the new `invitations.spec.ts` (3) | PASS (1 flaky test noted) |
 | Browser E2E on the Vite dev server (:5173 → :3001) | `npm run e2e` | Not re-run: the shared :3001 API predates 0.9.0 and its seeded CEO login is rejected (401), so the isolated stack above was used instead | NOT RUN |
 | Field metrics (LCP/INP/CLS p75) | — | Not measured | NOT RUN |
 | Manual screen reader (NVDA/VoiceOver), 200 % zoom | — | — | NOT RUN |
 | Production build served by the API / reverse proxy | — | Phase 5, Codex-owned serving | NOT RUN |
 
 Vite warns that the main chunk is about 593 KB raw. The budget is defined on compressed initial JS, and that passes.
+
+## Contract 0.12.0: BE-INV-01, Gmail invitation delivery and resend
+
+| Item (api-handoff.md 0.12.0) | Evidence | Status |
+|---|---|---|
+| **Delivery feedback, department and CEO invites:** both use `InvitationDelivery`. `accepted` closes the dialog, shows no link and confirms "Gmail accepted the invitation for &lt;typed address&gt;". `unconfirmed` says the person was registered but delivery could not be confirmed and keeps the link copyable. `manual` keeps the one-time link dialog | `People.test.tsx` (accepted, unconfirmed with axe, manual for department and CEO); `invitations.spec.ts` test 1 (manual, real API) | PASS (`accepted`/`unconfirmed` component-level only) |
+| **Pending rows:** `canResendInvite === true` shows an *Invitation pending* badge instead of *Deactivated*; the row menu then offers only *Resend invitation…* (other account actions stay limited to active accounts). Accounts without the flag never offer it | `People.test.tsx` (pending vs deactivated, axe; active account without the flag); `invitations.spec.ts` tests 1 and 3 | PASS |
+| **Resend:** confirmation says a new link goes to the saved address, the previous link stops working and the new one expires after one hour; `POST /users/{u}/resend-invite` with the row's `{expectedVersion}` and CSRF, never retried. The outcome uses the same delivery feedback ("Invitation resent", or the new link for manual/unconfirmed) | `People.test.tsx` (exact path and body, all three outcomes); `invitations.spec.ts` test 2 (new token ≠ old) | PASS |
+| **Reload rules:** People is invalidated after every successful invite or resend, including `unconfirmed`. `409 STALE_VERSION`/`INVITE_NOT_PENDING` close the confirmation with specific copy and reload. A lost response (timeout/network) reloads People and says the write may have committed (invite: form alert; resend: toast) before the CEO decides; other errors keep the confirmation open | `People.test.tsx` (both 409 codes, lost invite and resend responses with exactly one POST, 403); `invitations.spec.ts` test 2 (real `STALE_VERSION` after a resend behind the UI's back) and test 3 (real `INVITE_NOT_PENDING` after redemption) | PASS |
+| **Redemption:** in a signed-out browser, the replaced first link is refused, the newest link sets the password, sign-in succeeds, reusing the link is refused, and the row is then active without the resend action | `invitations.spec.ts` test 3 | PASS |
+| **Live Gmail:** email arrival at the saved address, then resend and redeem of the emailed link | Needs a valid App Password, a reachable application URL and an owner-authorized test mailbox (backend reports SMTP 535) | BLOCKED |
+| **Incidental fix:** the calendar "today" pill used an undefined `text-on-accent` class, so its text had too little contrast (axe `color-contrast` failed in the 1440 px light and dark checks of `responsive-a11y.spec.ts` on 2026-12-10, when today's date was visible). Now `text-accent-ink` | `responsive-a11y.spec.ts` light/dark at 1440 px, full run | PASS |
 
 ## Contract 0.11.0: BE-MKT-03, marketing hierarchy, task changes and workspace analytics
 

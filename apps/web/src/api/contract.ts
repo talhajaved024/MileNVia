@@ -44,6 +44,9 @@ export type AuditEntry = Schemas['Audit'];
 export type User = Schemas['User'];
 export type UserPage = Schemas['UserPage'];
 export type Invite = Schemas['Invite'];
+/** Invitation create/resend result (contract 0.12.0): a one-time link plus how the server delivered it. */
+export type InvitationDelivery = Schemas['InvitationDelivery'];
+export type DeliveryOutcome = InvitationDelivery['delivery'];
 export type Preferences = Schemas['Preferences'];
 export type Storage = Schemas['Storage'];
 export type MfaStatus = Schemas['MfaStatus'];

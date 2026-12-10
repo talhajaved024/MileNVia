@@ -3,15 +3,15 @@
 Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
 browser behavior. Severity: Critical / High / Medium / Low.
 
-Contract observed: `packages/contracts/openapi.yaml` **0.11.0** (sha256 `b3d5f3fae5848c9e…`; generated types
-`a0a93140723492f0…`, 99 operations), 2026-12-09. Dated "Sync check" sections below record each earlier contract as it was observed.
+Contract observed: `packages/contracts/openapi.yaml` **0.12.0** (sha256 `32b25834e2f5d3b6…`; generated types
+`fc62c0380f3135d4…`, 100 operations; contract commit `6fee527`), 2026-12-10. Dated "Sync check" sections below record each earlier contract as it was observed.
 The verification notes in the next sentence describe the 0.6.0 baseline run. Git SHA: none (no commits). Runtime checks ran against `apps/api/dev.mjs` restarted
 from the current repository on a **fresh** database created with Codex's seeding workflow
 (`PM_DEV_DIR=<scratch> PM_E2E_CREDENTIALS=<scratch>/credentials.json node apps/api/dev.mjs`), through the Vite proxy.
 
 ## Status summary
 
-| ID | Title | Severity | Status (2026-12-09, contract 0.11.0; resolution version per row) |
+| ID | Title | Severity | Status (2026-12-10, contract 0.12.0; resolution version per row) |
 |---|---|---|---|
 | HR-0001 | Task needs project context | High | RESOLVED (0.5.0), verified |
 | HR-0002 | MFA challenge/enrollment semantics | High | RESOLVED (docs); UI slice FE-S3-MFA in progress |
@@ -24,7 +24,7 @@ from the current repository on a **fresh** database created with Codex's seeding
 | HR-0010 | Integration semantics in `api-handoff.md` | High | **RESOLVED**: `api-handoff.md` 0.6.0 adds the error-code catalog, capability and `details` semantics, and `npm run seed:dev`; the UI maps every catalog code to specific copy |
 | HR-0011 | Dev Origin hard-coded | Low | **RESOLVED**: `dev.mjs` honours `ORIGIN` |
 | HR-0013 | `/me/work` omits review requests | High | RESOLVED (0.5.0), verified |
-| HR-0014 | Invited accounts are indistinguishable from deactivated ones in `User` | Low | **OPEN** (0.8.0) |
+| HR-0014 | Invited accounts are indistinguishable from deactivated ones in `User` | Low | **OPEN, display addressed** (0.12.0): pending rows are identified by `canResendInvite`; whether role/specialty/reset actions are permitted for invitees is still unstated |
 | HR-0015 | No capability flag for transferring a marketing brand | Low | **RESOLVED** (0.11.0, `Identity.canOverseeMarketing`) |
 
 Note (not a request): a Manager who is a project member but not its manager receives 404 on the project. This matches the
@@ -32,7 +32,7 @@ spec §05 matrix ("Read project: Managed"), so the UI's member picker may list m
 
 ---
 
-One request is open as of contract 0.11.0: **HR-0014** (Low), filed in the 0.8.0 sync check. HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
+One request is open as of contract 0.12.0: **HR-0014** (Low), filed in the 0.8.0 sync check; its display part is addressed by `User.canResendInvite` (0.12.0). HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
 
 ## Resolved requests (kept for traceability)
 
@@ -80,6 +80,20 @@ For Codex (coordination, not API gaps):
 3. **Product name.** The owner's brand is **milenvia** (logo/icon supplied by the owner). The frontend title, favicon, wordmark and authenticator
    issuer (`otpauth` issuer) now use it. No "Workbench" string exists in `apps/api`, `infra`, `db` or the contract. If the backend
    ever emits a product name (emails, exports, `otpauth`), use `milenvia`.
+
+## Sync check: 2026-12-10, contract 0.12.0 (BE-INV-01, Gmail invitations)
+
+**Contract observed:** `openapi.yaml` 0.12.0, sha256 `32b25834e2f5d3b6…` (LF, matches `api-handoff.md`), 100 operations; generated types `fc62c0380f3135d4…`; contract commit `6fee527` on `backend/gmail-invitations`.
+`npm run typecheck` passed before any change: `InvitationDelivery` extends the old `Invite` response, so the drift was silent and the new fields were unused until this session.
+
+**BE-INV-01 is done on the frontend** (evidence in [`status.md`](./status.md)): delivery feedback for department and CEO invites (`accepted` → confirmation only, `unconfirmed` → saved but not confirmed, link stays copyable, `manual` → link dialog), *Invitation pending* rows, *Resend invitation…* with confirmation, `{expectedVersion}`, reload after every success, specific copy and reload on `STALE_VERSION`/`INVITE_NOT_PENDING`, and a reload with a "may have committed" warning after a lost response. Nothing is retried automatically. **Browser acceptance:** new `tests/e2e/invitations.spec.ts` (3 tests) against a fresh isolated API with mail disabled (`manual`), covering resend, stale version, replaced link refused, signed-out redemption, sign-in, reuse refused and the resend action disappearing.
+
+**Still BLOCKED (not a request):** live Gmail acceptance. It needs a valid App Password, a reachable application URL and an owner-authorized test mailbox (backend status: SMTP 535). `accepted`/`unconfirmed` are verified with component tests only.
+
+**Notes for Codex (not requests):**
+- HR-0014: the UI now reads `canResendInvite === true` as "pending invitation" for the badge. That matches `admin.mjs` (`active=0 AND password_hash='invited'`). If the flag ever gains other conditions, an explicit account state would still be better.
+- `InvitationDelivery` carries no address, and `User` has none either, so resend feedback says "the address registered for &lt;name&gt;". Create feedback uses the address the CEO typed.
+- The E2E spec must run against an API with `GMAIL_USER` and `GMAIL_APP_PASSWORD` blank. The repo `.env` has both set, so a shared dev API started with that file would send real mail during the run.
 
 ## Sync check: 2026-12-09, contract 0.11.0 (BE-MKT-03, marketing hierarchy, task changes, analytics)
 

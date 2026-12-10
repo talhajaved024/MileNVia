@@ -166,6 +166,8 @@ const CODE_COPY: Record<string, { title: string; message: string }> = {
   INVALID_LINK: { title: 'Link not accepted', message: 'Enter a full web address that starts with http:// or https://.' },
   INVALID_SPECIALTY: { title: 'Specialty not allowed', message: 'Choose a specialty from this person’s department, or none.' },
   DOMAIN_ROLE_MISMATCH: { title: 'Role not in this department', message: 'Choose one of the selected department’s roles.' },
+  // Invitations (contract 0.12.0, BE-INV-01).
+  INVITE_NOT_PENDING: { title: 'Invitation no longer pending', message: 'This person has already set a password or their account changed. The latest details are loaded.' },
   DOMAIN_ROLE_LOCKED: { title: 'Department is permanent', message: 'A person’s department cannot change, so their role can only change within it. Invite them again for another department.' },
 };
 

@@ -131,20 +131,38 @@ function usePatchUser() {
     );
 }
 
+/**
+ * Invitation writes (contract 0.12.0) return `InvitationDelivery`. People is reloaded after every success, whatever the
+ * delivery outcome, and after a lost response (timeout/network): the write may have committed, so the CEO sees the
+ * current state before deciding to send again. Writes are never retried automatically.
+ */
 export function useInviteUser() {
   const queryClient = useQueryClient();
+  const reload = () => queryClient.invalidateQueries({ queryKey: qk.admin.usersAll() });
   return useMutation({
     mutationFn: (body: { email: string; name: string; role: Role; specialty?: Specialty; domain: Department | 'organization' }) => api.post('/users/invite', { body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.admin.usersAll() }),
+    onSuccess: reload,
+    onError: (error) => {
+      if (isApiError(error, 'network')) void reload();
+    },
   });
 }
 
 export function useUserActions() {
   const queryClient = useQueryClient();
   const patch = usePatchUser();
+  const reload = () => queryClient.invalidateQueries({ queryKey: qk.admin.usersAll() });
   const onError = (error: Error) => {
-    if (isApiError(error, 'conflict')) void queryClient.invalidateQueries({ queryKey: qk.admin.usersAll() });
+    if (isApiError(error, 'conflict')) void reload();
   };
+  /** Sends a new invitation link to the saved address; the previous link stops working (BE-INV-01). */
+  const resendInvite = useMutation({
+    mutationFn: (user: User) => api.post('/users/{user}/resend-invite', { path: { user: user.id }, body: { expectedVersion: user.version } }),
+    onSuccess: reload,
+    onError: (error) => {
+      if (isApiError(error, 'conflict') || isApiError(error, 'network')) void reload();
+    },
+  });
   const changeRole = useMutation({
     mutationFn: (input: { user: User; role: Role }) => api.post('/users/{user}/role', { path: { user: input.user.id }, body: { expectedVersion: input.user.version, role: input.role } }),
     onSuccess: patch,
@@ -166,7 +184,7 @@ export function useUserActions() {
     onSuccess: patch,
     onError,
   });
-  return { changeRole, changeSpecialty, deactivate, resetLink };
+  return { changeRole, changeSpecialty, deactivate, resetLink, resendInvite };
 }
 
 export function useAudit(enabled: boolean) {

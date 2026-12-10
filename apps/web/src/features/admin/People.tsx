@@ -1,9 +1,9 @@
-import { Building2, Copy, KeyRound, MoreHorizontal, UserPlus, UserX, Wrench } from 'lucide-react';
+import { Building2, Copy, KeyRound, MailPlus, MoreHorizontal, UserPlus, UserX, Wrench } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInviteUser, useUserActions, useUsers } from '@/api/account';
-import { accountDomain, type AccountDomain, type Department, DEPARTMENTS, type Invite, type Role, ROLES_BY_DOMAIN, type Specialty, SPECIALTIES_BY_DOMAIN, type User } from '@/api/contract';
+import { accountDomain, type AccountDomain, type Department, DEPARTMENTS, type InvitationDelivery, type Invite, type Role, ROLES_BY_DOMAIN, type Specialty, SPECIALTIES_BY_DOMAIN, type User } from '@/api/contract';
 import { describeError, fieldErrors, isApiError, MARKETING_REASSIGN_COPY } from '@/api/errors';
 import { flattenPages } from '@/api/queries';
 import { useIdentity } from '@/auth/session';
@@ -50,13 +50,19 @@ function reportAccountError(error: unknown, fallback: string, marketing: boolean
   }
 }
 
-/** One-time link display for invitations and password resets (the token is never stored by the UI). */
-function LinkDialog({ title, invite, onClose }: { title: string; invite: Invite; onClose: () => void }) {
+type LinkView = { title: string; invite: Invite; notice?: string };
+
+/**
+ * One-time link display for password resets and for invitations the server did not email (the token is never stored
+ * by the UI). `notice` explains why the link is shown, e.g. an email whose delivery could not be confirmed.
+ */
+function LinkDialog({ title, invite, notice, onClose }: LinkView & { onClose: () => void }) {
   const link = `${window.location.origin}/redeem?token=${encodeURIComponent(invite.token)}`;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={title} description="Send this link to the person through a trusted channel. It is shown only once." footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
         <div className="flex flex-col gap-3">
+          {notice ? <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-ink">{notice}</p> : null}
           <code className="break-all rounded-md border border-border bg-surface-2 p-3 font-mono text-sm">{link}</code>
           <div className="flex items-center gap-3">
             <Button size="sm" onClick={() => void navigator.clipboard?.writeText(link).then(() => toast.success('Link copied'), () => toast.error('Could not copy the link'))}><Copy aria-hidden="true" /> Copy link</Button>
@@ -70,12 +76,39 @@ function LinkDialog({ title, invite, onClose }: { title: string; invite: Invite;
 
 type InviteDomain = Department | 'organization';
 type InviteErrors = Partial<Record<'name' | 'email' | 'domain' | 'role' | 'specialty' | 'form', string>>;
+/** Who an invitation write was for: `email` is known only when creating (User rows carry no address). */
+type Recipient = { name: string; email?: string; resend?: boolean };
+type OnDelivered = (result: InvitationDelivery, to: Recipient) => void;
+
+/**
+ * Feedback for an invitation write (contract 0.12.0, BE-INV-01). `accepted`: Gmail took the message, so only a
+ * confirmation. `unconfirmed`: the registration is saved but the email may not arrive, so the link stays available
+ * to copy. `manual`: mail is not configured, so the link is shared by hand, as before. Nothing is retried.
+ */
+function deliveryFeedback(result: InvitationDelivery, to: Recipient): { toast: { title: string; message: string } } | { link: LinkView } {
+  const previous = to.resend ? ' The previous link no longer works.' : '';
+  const address = to.email ?? `the address registered for ${to.name}`;
+  switch (result.delivery) {
+    case 'accepted':
+      return { toast: { title: to.resend ? 'Invitation resent' : 'Invitation emailed', message: `Gmail accepted the invitation for ${address}. The link expires in one hour.${previous}` } };
+    case 'unconfirmed':
+      return {
+        link: {
+          title: 'Email delivery not confirmed',
+          invite: result,
+          notice: `${to.resend ? 'A new invitation was created' : `${to.name} was registered`}, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.`,
+        },
+      };
+    default:
+      return { link: { title: to.resend ? `New invitation link for ${to.name}` : 'Invitation link', invite: result, notice: previous ? `Email delivery is not set up on this server.${previous}` : undefined } };
+  }
+}
 
 /**
  * Invite into a department (department first, then only its roles and specialties) or, from the organization
  * section, a CEO. Changing the department clears the role and specialty chosen for the previous one.
  */
-function InviteDialog({ initialDomain, onClose, onInvited }: { initialDomain: InviteDomain; onClose: () => void; onInvited: (invite: Invite) => void }) {
+function InviteDialog({ initialDomain, onClose, onInvited }: { initialDomain: InviteDomain; onClose: () => void; onInvited: OnDelivered }) {
   const invite = useInviteUser();
   const organization = initialDomain === 'organization';
   const [v, setV] = useState({ name: '', email: '', domain: initialDomain, role: (organization ? 'ceo' : '') as Role | '', specialty: null as Specialty });
@@ -92,11 +125,15 @@ function InviteDialog({ initialDomain, onClose, onInvited }: { initialDomain: In
     if (!v.role) next.role = 'Choose a role.';
     setErrors(next);
     if (Object.keys(next).length || !v.role) return;
+    const name = v.name.trim();
+    const email = v.email.trim();
     invite.mutate(
-      { name: v.name.trim(), email: v.email.trim(), domain: v.domain, role: v.role, ...(v.specialty ? { specialty: v.specialty } : {}) },
+      { name, email, domain: v.domain, role: v.role, ...(v.specialty ? { specialty: v.specialty } : {}) },
       {
-        onSuccess: onInvited,
+        onSuccess: (result) => onInvited(result, { name, email }),
         onError: (e) => {
+          // The response was lost: the invitation may exist. People is reloaded (useInviteUser); nothing is resent.
+          if (isApiError(e, 'network')) return setErrors({ form: 'The server did not answer, so the invitation may already have been created. People has been reloaded: check the list before trying again.' });
           if (isApiError(e) && e.code === 'DOMAIN_ROLE_MISMATCH') return setErrors({ role: describeError(e).message });
           if (isApiError(e) && e.code === 'INVALID_SPECIALTY') return setErrors({ specialty: describeError(e).message });
           const f = fieldErrors(e);
@@ -180,12 +217,13 @@ function SpecialtyDialog({ user, onClose }: { user: User; onClose: () => void })
 }
 
 /** One server-filtered list (`GET /users?domain=`), with its own cursor and row actions limited to the domain. */
-function PeopleList({ domain, onLink }: { domain: AccountDomain; onLink: (title: string, invite: Invite) => void }) {
+function PeopleList({ domain, onLink, onDelivered }: { domain: AccountDomain; onLink: (view: LinkView) => void; onDelivered: OnDelivered }) {
   const identity = useIdentity();
   const users = useUsers(true, domain, PEOPLE_PAGE_SIZE);
-  const { changeRole, deactivate, resetLink } = useUserActions();
+  const { changeRole, deactivate, resetLink, resendInvite } = useUserActions();
   const [roleFor, setRoleFor] = useState<{ user: User; role: Role } | null>(null);
   const [deactivating, setDeactivating] = useState<User | null>(null);
+  const [resending, setResending] = useState<User | null>(null);
   const [specialtyFor, setSpecialtyFor] = useState<User | null>(null);
   const items = flattenPages(users.data);
   const label = DOMAIN_LABEL[domain];
@@ -201,6 +239,8 @@ function PeopleList({ domain, onLink }: { domain: AccountDomain; onLink: (title:
           {items.map((u) => {
             const otherRoles = ROLES_BY_DOMAIN[accountDomain(u)].filter((r) => r !== u.role);
             const specialties = SPECIALTIES_BY_DOMAIN[accountDomain(u)].length > 0;
+            // Only a pending (unredeemed) invitation can be resent (0.12.0): such rows are inactive but not deactivated.
+            const pending = u.canResendInvite === true;
             return (
               <li key={u.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                 <Avatar name={u.name} id={u.id} decorative />
@@ -210,13 +250,17 @@ function PeopleList({ domain, onLink }: { domain: AccountDomain; onLink: (title:
                     <span className="sr-only">Role: </span><RoleBadge role={u.role} domain={domain} />
                     {/* Older CEO profiles may keep a previously recorded specialty: shown, never editable. */}
                     <SpecialtyTag specialty={u.specialty} />
-                    {u.active ? null : <Badge tone="danger">Deactivated</Badge>}
+                    {pending ? <Badge tone="info">Invitation pending</Badge> : u.active ? null : <Badge tone="danger">Deactivated</Badge>}
                   </div>
                 </div>
-                {u.active ? (
+                {u.active || pending ? (
                   <Menu>
                     <MenuTrigger asChild><IconButton label={`Actions for ${u.name}`} icon={<MoreHorizontal />} /></MenuTrigger>
                     <MenuContent align="end">
+                      {pending ? <MenuItem onSelect={() => setResending(u)}><MailPlus aria-hidden="true" /> Resend invitation…</MenuItem> : null}
+                      {/* Other account actions stay limited to active accounts; their effect on invitees is not specified (HR-0014). */}
+                      {u.active ? <>
+                      {pending ? <MenuSeparator /> : null}
                       {otherRoles.length ? (
                         <>
                           <MenuLabel>Change role in {label}</MenuLabel>
@@ -225,8 +269,9 @@ function PeopleList({ domain, onLink }: { domain: AccountDomain; onLink: (title:
                         </>
                       ) : null}
                       {specialties ? <MenuItem onSelect={() => setSpecialtyFor(u)}><Wrench aria-hidden="true" /> {u.specialty ? 'Change specialty…' : 'Set specialty…'}</MenuItem> : null}
-                      <MenuItem onSelect={() => resetLink.mutate(u, { onSuccess: (invite) => onLink(`Password reset link for ${u.name}`, invite), onError: (e) => reportWriteError(e, 'Reset link not created') })}><KeyRound aria-hidden="true" /> Create password reset link</MenuItem>
+                      <MenuItem onSelect={() => resetLink.mutate(u, { onSuccess: (invite) => onLink({ title: `Password reset link for ${u.name}`, invite }), onError: (e) => reportWriteError(e, 'Reset link not created') })}><KeyRound aria-hidden="true" /> Create password reset link</MenuItem>
                       {u.id !== identity.id ? <MenuItem tone="danger" onSelect={() => setDeactivating(u)}><UserX aria-hidden="true" /> Deactivate</MenuItem> : null}
+                      </> : null}
                     </MenuContent>
                   </Menu>
                 ) : null}
@@ -249,6 +294,27 @@ function PeopleList({ domain, onLink }: { domain: AccountDomain; onLink: (title:
           confirmLabel="Deactivate"
           onConfirm={() => deactivate.mutateAsync(deactivating).then(() => toast.success(`${deactivating.name} deactivated`), (e) => { reportAccountError(e, 'Not deactivated', domain === 'marketing'); throw e; })} />
       ) : null}
+      {resending ? (
+        <ConfirmDialog open onOpenChange={(o) => !o && setResending(null)} tone="primary" title={`Resend the invitation to ${resending.name}?`}
+          description="A new link is emailed to the address saved for them. The previous link stops working immediately, and the new one expires after one hour."
+          confirmLabel="Resend invitation"
+          onConfirm={() => resendInvite.mutateAsync(resending).then(
+            (result) => onDelivered(result, { name: resending.name, resend: true }),
+            (e) => {
+              // Row conflicts and lost responses close the dialog: People is reloaded, so the CEO decides from fresh state.
+              if (isApiError(e, 'conflict') && (e.code === 'STALE_VERSION' || e.code === 'INVITE_NOT_PENDING')) {
+                toast.error(e.code === 'STALE_VERSION' ? `${resending.name} changed since this list loaded` : describeError(e).title, 'The latest details are loaded. Check the list before resending.');
+                return;
+              }
+              if (isApiError(e, 'network')) {
+                toast.error('Resend not confirmed', 'The server did not answer, so a new link may already have been sent. People has been reloaded: check it before resending.');
+                return;
+              }
+              toast.fromError(e, 'Invitation not resent');
+              throw e;
+            },
+          )} />
+      ) : null}
     </>
   );
 }
@@ -260,9 +326,13 @@ export function PeopleTab() {
   const [params, setParams] = useSearchParams();
   const department: Department = params.get('dept') === 'marketing' ? 'marketing' : 'software';
   const [inviting, setInviting] = useState<InviteDomain | null>(null);
-  const [link, setLink] = useState<{ title: string; invite: Invite } | null>(null);
-  const showLink = (title: string, invite: Invite) => setLink({ title, invite });
+  const [link, setLink] = useState<LinkView | null>(null);
   const orgHeading = useId();
+  const delivered: OnDelivered = (result, to) => {
+    const outcome = deliveryFeedback(result, to);
+    if ('toast' in outcome) toast.success(outcome.toast.title, outcome.toast.message);
+    else setLink(outcome.link);
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -274,7 +344,7 @@ export function PeopleTab() {
           </div>
           <Button size="sm" onClick={() => setInviting('organization')}><UserPlus aria-hidden="true" /> Invite CEO</Button>
         </div>
-        <PeopleList domain="organization" onLink={showLink} />
+        <PeopleList domain="organization" onLink={setLink} onDelivered={delivered} />
       </section>
 
       <Panel title="Departments" actions={<Button size="sm" variant="primary" onClick={() => setInviting(department)}><UserPlus aria-hidden="true" /> Invite</Button>}>
@@ -291,14 +361,14 @@ export function PeopleTab() {
           </Tabs.List>
           {DEPARTMENTS.map((d) => (
             <Tabs.Content key={d} value={d} className="focus-visible:outline-none">
-              <PeopleList domain={d} onLink={showLink} />
+              <PeopleList domain={d} onLink={setLink} onDelivered={delivered} />
             </Tabs.Content>
           ))}
         </Tabs.Root>
       </Panel>
 
-      {inviting ? <InviteDialog key={inviting} initialDomain={inviting} onClose={() => setInviting(null)} onInvited={(invite) => { setInviting(null); setLink({ title: 'Invitation link', invite }); }} /> : null}
-      {link ? <LinkDialog title={link.title} invite={link.invite} onClose={() => setLink(null)} /> : null}
+      {inviting ? <InviteDialog key={inviting} initialDomain={inviting} onClose={() => setInviting(null)} onInvited={(result, to) => { setInviting(null); delivered(result, to); }} /> : null}
+      {link ? <LinkDialog {...link} onClose={() => setLink(null)} /> : null}
     </div>
   );
 }

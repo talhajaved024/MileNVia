@@ -8,7 +8,8 @@ Updated 2026-12-10. The backend lives in `apps/api`. Shared contract 0.12.0 is a
 - PASS. `npm test` passed 18/18. HTTP and SQLite tests cover the saved recipient, unconfirmed SMTP acceptance, explicit resend, stale versions and one-time redemption. The transport test checks TLS configuration and the message envelope with a test double. The role matrix passed 504 decisions across 84 authenticated operations.
 - PASS. `npm run bench` completed the default 900-second local workload with 50 manager sessions, 308,395 reads and 77,098 writes. Read/write p95 was 51.647/55.775 ms, with zero workload errors, one setup login throttle and clean integrity. This benchmark measures API and SQLite load.
 - PASS. `docker compose config --quiet` validated the production configuration with disposable settings.
-- BLOCKED. A TLS connection reached Gmail SMTP. Google rejected the current local login with SMTP 535 during authentication-only verification. Live mail receipt and link verification require a valid App Password, a reachable application URL and an authorized test recipient.
+- PASS. Gmail accepted the configured local sender credentials over TLS during authentication-only verification.
+- NOT RUN. Live mail receipt and link redemption still require an authorized test recipient and an application URL reachable from their device.
 - NOT RUN. Claude's authorized browser integration for delivery feedback and resend, deployment verification and human release review. [Claude handoff](api-handoff.md)
 
 ## BE-MKT-03 · Marketing hierarchy, task changes and workspace analytics
