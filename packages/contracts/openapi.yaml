@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.12.0"
+    "version": "0.13.0",
+    "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
     {
@@ -182,7 +183,11 @@
     "/auth/me": {
       "get": {
         "operationId": "me",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
         "security": [
           {
             "session": []
@@ -225,6 +230,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -287,6 +295,9 @@
               "minLength": 1,
               "maxLength": 80
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -337,6 +348,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -449,6 +463,9 @@
               "format": "uuid"
             },
             "required": true
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -505,6 +522,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -621,6 +641,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -703,6 +726,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -754,6 +780,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -846,6 +875,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1005,6 +1037,9 @@
                 "rank"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1064,6 +1099,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1165,6 +1203,9 @@
               "format": "uuid"
             },
             "required": true
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1216,6 +1257,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1323,6 +1367,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1421,6 +1468,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1515,6 +1565,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1558,6 +1611,9 @@
               "format": "uuid"
             },
             "required": true
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1663,6 +1719,9 @@
                 "rank"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -1729,6 +1788,9 @@
               "$ref": "#/components/schemas/AccountDomain"
             },
             "description": "Filter before pagination. Omit to list all accounts."
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -1773,6 +1835,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -1875,6 +1940,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -1963,6 +2031,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2036,6 +2107,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2044,7 +2118,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Invite"
+                  "$ref": "#/components/schemas/InvitationDelivery"
                 }
               }
             }
@@ -2079,7 +2153,8 @@
               }
             }
           }
-        }
+        },
+        "description": "CEO issues a one-hour single-use password reset and attempts delivery to the registered mailbox. HTTP 200 reports accepted, unconfirmed or manual delivery."
       }
     },
     "/auth/redeem": {
@@ -2157,7 +2232,11 @@
             "session": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -2198,6 +2277,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2275,7 +2357,11 @@
             "session": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -2336,6 +2422,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2389,6 +2478,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2442,6 +2534,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2495,6 +2590,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2557,6 +2655,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2616,6 +2717,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2715,6 +2819,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2797,6 +2904,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2883,6 +2993,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -2942,6 +3055,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3030,6 +3146,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3089,6 +3208,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3177,6 +3299,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3236,6 +3361,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3319,6 +3447,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3378,6 +3509,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3465,6 +3599,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3516,6 +3653,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3603,6 +3743,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3654,6 +3797,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3741,6 +3887,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3827,6 +3976,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3880,6 +4032,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -3952,6 +4107,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4080,6 +4238,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4143,6 +4304,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4194,6 +4358,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4333,6 +4500,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4429,6 +4599,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4480,6 +4653,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4552,6 +4728,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4587,7 +4766,21 @@
             "session": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          },
+          {
+            "name": "sessionInstance",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            },
+            "description": "Native EventSource equivalent of X-Session-Instance."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -4609,7 +4802,8 @@
               }
             }
           }
-        }
+        },
+        "description": "On replacement an open stream emits session.replaced then closes. Reconnects using a replaced session receive HTTP 401."
       }
     },
     "/admin/backups": {
@@ -4630,6 +4824,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4683,6 +4880,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4726,6 +4926,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4769,6 +4972,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4828,6 +5034,9 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4880,6 +5089,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -4942,6 +5154,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5004,6 +5219,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5057,6 +5275,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5110,6 +5331,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5171,6 +5395,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5280,6 +5507,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5333,6 +5563,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5367,7 +5600,11 @@
             "session": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -5409,6 +5646,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5462,6 +5702,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5578,6 +5821,9 @@
                 "lead"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5612,7 +5858,11 @@
             "session": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -5645,7 +5895,11 @@
             "session": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -5688,6 +5942,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5753,6 +6010,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5817,6 +6077,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -5900,6 +6163,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -6000,6 +6266,9 @@
               "format": "uuid"
             },
             "description": "Owner picker for a task creator who no longer holds a management role."
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6053,6 +6322,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6103,6 +6375,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6177,6 +6452,9 @@
               "format": "uuid"
             },
             "required": true
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6228,6 +6506,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6320,6 +6601,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6379,6 +6663,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6526,6 +6813,9 @@
               "format": "uuid"
             },
             "required": true
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6577,6 +6867,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6736,6 +7029,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6809,6 +7105,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6862,6 +7161,9 @@
               "minLength": 1,
               "maxLength": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "security": [
@@ -6920,6 +7222,9 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
           }
         ],
         "responses": {
@@ -7065,6 +7370,11 @@
           "canOverseeMarketing": {
             "type": "boolean",
             "description": "Can choose and transfer brand managers across marketing."
+          },
+          "sessionInstance": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Non-secret per-login marker for browser tabs. Returned by login and auth/me."
           }
         },
         "required": [
@@ -9495,6 +9805,18 @@
           "delivery"
         ],
         "additionalProperties": false
+      }
+    },
+    "parameters": {
+      "SessionInstance": {
+        "name": "X-Session-Instance",
+        "in": "header",
+        "required": false,
+        "description": "Non-secret session marker for detecting a later login in another tab sharing the cookie.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        }
       }
     }
   },

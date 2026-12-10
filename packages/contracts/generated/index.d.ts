@@ -349,6 +349,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description CEO issues a one-hour single-use password reset and attempts delivery to the registered mailbox. HTTP 200 reports accepted, unconfirmed or manual delivery. */
         post: operations["resetToken"];
         delete?: never;
         options?: never;
@@ -763,6 +764,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description On replacement an open stream emits session.replaced then closes. Reconnects using a replaced session receive HTTP 401. */
         get: operations["events"];
         put?: never;
         post?: never;
@@ -1298,6 +1300,8 @@ export interface components {
             domain: components["schemas"]["AccountDomain"];
             /** @description Can choose and transfer brand managers across marketing. */
             canOverseeMarketing?: boolean;
+            /** @description Non-secret per-login marker for browser tabs. Returned by login and auth/me. */
+            sessionInstance?: string;
         };
         Project: {
             /** Format: uuid */
@@ -1839,7 +1843,10 @@ export interface components {
         };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+        SessionInstance: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -1984,7 +1991,10 @@ export interface operations {
     me: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2015,6 +2025,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -2048,7 +2060,10 @@ export interface operations {
                 cursor?: string;
                 q?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2080,6 +2095,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -2128,7 +2145,10 @@ export interface operations {
     project: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -2161,6 +2181,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -2213,6 +2235,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -2253,7 +2277,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -2286,6 +2313,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -2328,6 +2357,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -2377,7 +2408,10 @@ export interface operations {
                 q?: string;
                 sort?: "number" | "updated" | "due" | "rank";
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -2411,6 +2445,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -2459,7 +2495,10 @@ export interface operations {
     task: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -2492,6 +2531,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -2539,6 +2580,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -2582,7 +2625,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -2616,6 +2662,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -2656,7 +2704,10 @@ export interface operations {
     report: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -2695,7 +2746,10 @@ export interface operations {
                 sprintId?: string;
                 sort?: "number" | "updated" | "due" | "rank";
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2729,7 +2783,10 @@ export interface operations {
                 /** @description Filter before pagination. Omit to list all accounts. */
                 domain?: components["schemas"]["AccountDomain"];
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2760,6 +2817,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -2804,6 +2863,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 user: string;
@@ -2845,6 +2906,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 user: string;
@@ -2884,6 +2947,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 user: string;
@@ -2904,7 +2969,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Invite"];
+                    "application/json": components["schemas"]["InvitationDelivery"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
@@ -2959,7 +3024,10 @@ export interface operations {
     preferences: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2990,6 +3058,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -3030,7 +3100,10 @@ export interface operations {
     dashboard: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3063,7 +3136,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3095,7 +3171,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3126,6 +3205,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 notification: string;
@@ -3160,7 +3241,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3192,7 +3276,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -3226,6 +3313,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -3270,6 +3359,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -3310,6 +3401,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -3353,7 +3446,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -3387,6 +3483,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -3429,7 +3527,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -3463,6 +3564,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -3504,7 +3607,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -3538,6 +3644,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3578,7 +3686,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -3612,6 +3723,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3653,7 +3766,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -3686,6 +3802,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3728,7 +3846,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -3761,6 +3882,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3802,6 +3925,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3844,7 +3969,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -3877,6 +4005,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3916,6 +4046,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -3970,6 +4102,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -4007,7 +4141,10 @@ export interface operations {
     workflow: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -4040,6 +4177,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -4091,6 +4230,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -4136,7 +4277,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -4169,6 +4313,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -4207,7 +4353,10 @@ export interface operations {
     download: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
                 attachment: string;
@@ -4238,8 +4387,14 @@ export interface operations {
     };
     events: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Native EventSource equivalent of X-Session-Instance. */
+                sessionInstance?: string;
+            };
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4270,6 +4425,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -4301,6 +4458,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -4332,7 +4491,10 @@ export interface operations {
     job: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 job: string;
             };
@@ -4363,7 +4525,10 @@ export interface operations {
     jobResult: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 job: string;
             };
@@ -4397,7 +4562,10 @@ export interface operations {
                 from?: string;
                 to?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -4428,7 +4596,10 @@ export interface operations {
     burndown: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
                 sprint: string;
@@ -4463,7 +4634,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -4497,7 +4671,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -4531,7 +4708,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4563,7 +4743,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4595,6 +4778,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 project: string;
@@ -4641,6 +4826,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -4674,6 +4861,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -4705,7 +4894,10 @@ export interface operations {
     storage: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4734,7 +4926,10 @@ export interface operations {
     watchState: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 task: string;
             };
@@ -4767,6 +4962,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 task: string;
@@ -4812,7 +5009,10 @@ export interface operations {
                 cursor?: string;
                 purpose?: "team" | "lead";
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 project: string;
             };
@@ -4843,7 +5043,10 @@ export interface operations {
     companyDashboard: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4872,7 +5075,10 @@ export interface operations {
     mfaStatus: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4903,6 +5109,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -4940,6 +5148,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -4977,6 +5187,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -5015,6 +5227,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 user: string;
@@ -5060,7 +5274,10 @@ export interface operations {
                 /** @description Owner picker for a task creator who no longer holds a management role. */
                 forTask?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5092,7 +5309,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5124,6 +5344,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path?: never;
             cookie?: never;
@@ -5162,7 +5384,10 @@ export interface operations {
     marketingBrand: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 brand: string;
             };
@@ -5195,6 +5420,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 brand: string;
@@ -5238,7 +5465,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 brand: string;
             };
@@ -5272,6 +5502,8 @@ export interface operations {
             header: {
                 "X-CSRF-Token": string;
                 "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 brand: string;
@@ -5324,7 +5556,10 @@ export interface operations {
     marketingTask: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path: {
                 marketingTask: string;
             };
@@ -5357,6 +5592,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 marketingTask: string;
@@ -5396,6 +5633,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 marketingTask: string;
@@ -5452,7 +5691,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5484,7 +5726,10 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5515,6 +5760,8 @@ export interface operations {
             query?: never;
             header: {
                 "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
             };
             path: {
                 user: string;
