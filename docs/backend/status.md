@@ -2,6 +2,23 @@
 
 Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.16.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
 
+## INC-01 / First automatic deployment stopped the API (2026-12-11, Claude Code)
+
+- What happened: the first timer-driven deployment (`cd45ecd`) stopped the API, then the offline `upgrade` failed with
+  `EACCES` on `/srv/apps/api/operator.mjs`, leaving `https://pm.brandmatrix.net/api/*` at 502 until a manual retry. No
+  data changed: the failure came before the snapshot and migrations.
+- Cause: `update.sh` sets `umask 077` (for its private status files) and ran `git checkout` under it, so every file
+  changed by the release was written `0600 root`. Docker `COPY` keeps modes, and the API runs as `node`. The first
+  install worked because its clone was made by hand under the default umask. The local Windows rehearsal and the CI
+  checkout (umask 022) could not show it.
+- Recovery: `chmod -R a+rX /opt/milenvia/repo`, then `milenvia-update --retry`.
+- Fix (defence in depth): `infra/api.Dockerfile` makes `/srv/apps`, `/srv/db` and `/srv/packages` readable whatever the
+  build host's modes; `update.sh` checks out under `umask 022`; CI's VPS-layout job now builds from an owner-only
+  checkout (`chmod -R go-rwx`) and checks `/version.json` is served `no-cache`.
+- PASS. A build context packed with `0600 root` files reproduces `EACCES` with the previous Dockerfile and is readable
+  as `node` with the new one (Docker 29.1.3). After this release is live, reinstall the host copy of `update.sh`
+  (runbook step 8 note).
+
 ## Production deployment (2026-12-11, Claude Code)
 
 - LIVE at `https://pm.brandmatrix.net` on the shared Hostinger VPS, first revision `637d457`, following
@@ -10,7 +27,7 @@ Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.16.0 is a
   Checked from outside: `/api/v1/health/ready` `{"ok":true}`, HTTP redirects to HTTPS, CSP/HSTS/Permissions-Policy
   headers present, Whatix still 200.
 - CI on GitHub passed all three jobs for `637d457` and `promote` created `production`. The update and backup timers
-  (runbook step 8) were handed to the owner on 2026-12-11; until they run, the VPS does not follow `production`.
+  (runbook step 8) were enabled on 2026-12-11; the first automatic deployment hit INC-01 above.
 
 ## BE-AUTH-08 / Forgot password and CEO two-factor reset (2026-12-11, Claude Code; contract 0.16.0)
 

@@ -22,8 +22,9 @@ loopback listener, so installing or updating it never touches the other apps.
 - **Live since 2026-12-11** at `https://pm.brandmatrix.net`, first revision `637d457`. The production CEO account
   signed in with two-factor; Whatix kept answering 200 throughout.
 - Gmail sending is configured in `/opt/milenvia/.env`.
-- **Next:** step 8 (automatic updates and nightly backups). Until it runs, pushes to `main` pass CI and move
-  `production`, but the VPS does not pick them up.
+- Step 8 (automatic updates and nightly backups) enabled on 2026-12-11. The first automatic deployment stopped the API
+  on a file-permission bug (see `docs/backend/status.md` INC-01); fixed in the image and the updater. **After the fix
+  is live, reinstall the host copy of the updater** (see the note under step 8).
 - **Open:** off-host backup copies (today backups share the VPS disk); branch rules on GitHub for `main` and
   `production` (block force-push and deletion); pin the Docker base images to exact versions.
 
@@ -251,6 +252,19 @@ backup now to prove backups work.
 
 Reinstall the host copies (the `install` lines plus `daemon-reload`) whenever `update.sh`, `backup.sh` or a unit file
 changes in Git: the updater runs the copy in `/usr/local/sbin`, not the one in the checkout.
+
+```bash
+cd /opt/milenvia
+install -m 0755 repo/infra/hostinger/update.sh /usr/local/sbin/milenvia-update
+install -m 0755 repo/infra/hostinger/backup.sh /usr/local/sbin/milenvia-backup
+install -m 0644 repo/infra/hostinger/milenvia-{update,backup}.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+```
+
+If a deployment fails, the site may be down (the API is stopped before migrating). Read the log
+(`journalctl -u milenvia-update.service -n 80 --no-pager`), fix the cause, then run
+`/usr/local/sbin/milenvia-update --retry`; it rebuilds and starts the release again. Run commands one per line: pasted
+on one line, `cat file systemctl …` treats the second command as file names.
 
 ### Step 9. Acceptance (Browser)
 

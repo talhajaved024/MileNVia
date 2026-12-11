@@ -11,6 +11,8 @@ COPY --from=deps /srv/node_modules ./node_modules
 COPY apps/api ./apps/api
 COPY db ./db
 COPY packages/contracts/openapi.yaml ./packages/contracts/openapi.yaml
-RUN install -d -m 0700 -o node -g node /data/db /data/uploads /data/results /backups
+# The app runs as `node`: make the code readable whatever the build host's file modes are (the VPS checkout is
+# written by a root process with umask 077, which once left changed files unreadable in the image).
+RUN chmod -R a+rX /srv/apps /srv/db /srv/packages && install -d -m 0700 -o node -g node /data/db /data/uploads /data/results /backups
 USER node
 CMD ["node","apps/api/server.mjs"]
