@@ -86,12 +86,20 @@ export function useEnrollMfa() {
   return useMutation({ mutationFn: (password: string) => api.post('/auth/mfa/enroll', { body: { password } }) });
 }
 
-/** Confirming revokes every session of the user (server), so nothing is refetched afterwards. */
+/**
+ * Start replacing an enrolled authenticator (contract 0.15.0): the password plus a current code or an unused
+ * recovery code (consumed). The old factor keeps working until the new key is confirmed.
+ */
+export function useResetMfa() {
+  return useMutation({ mutationFn: (body: { password: string; otp: string }) => api.post('/auth/mfa/reset', { body }) });
+}
+
 /** Change your own password (contract 0.7.0). On success the server revokes every session, including this one. */
 export function useChangePassword() {
   return useMutation({ mutationFn: (body: { currentPassword: string; newPassword: string }) => api.post('/auth/password', { body }) });
 }
 
+/** Confirming revokes every session of the user (server), so nothing is refetched afterwards. */
 export function useConfirmMfa() {
   return useMutation({ mutationFn: (otp: string) => api.post('/auth/mfa/confirm', { body: { otp } }) });
 }

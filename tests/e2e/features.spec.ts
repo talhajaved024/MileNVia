@@ -220,8 +220,8 @@ function totp(secret: string, at = Date.now()): string {
   return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0');
 }
 
-test('invite → redeem → sign in → enroll MFA → sign in with a one-time code', async ({ browser }) => {
-  test.setTimeout(120_000);
+test('invite → redeem → sign in → enroll MFA → sign in with a one-time code → reset MFA', async ({ browser }) => {
+  test.setTimeout(150_000);
   const admin = await browser.newContext({ storageState: stateFile('ceo') });
   const adminPage = await admin.newPage();
   const email = `e2e-${Date.now()}@example.test`;
@@ -268,6 +268,7 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   // The server revokes every session on confirmation; the codes are shown once on a public page.
   await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem')).toHaveCount(8);
+  const firstCodes = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allInnerTexts();
   const continueButton = page.getByRole('button', { name: 'Continue to sign in' });
   await expect(continueButton).toBeDisabled();
   await page.getByLabel(/I saved my recovery codes/).check();
@@ -282,6 +283,36 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   const wait = 30_000 - (Date.now() % 30_000) + 1_000;
   await page.waitForTimeout(wait);
   await page.getByLabel('Verification code').fill(totp(secret));
+  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await expect(page.locator('main h1')).toContainText('Ivy');
+
+  // Reset two-factor (contract 0.15.0): a recovery code stands in for a lost phone, then a new key replaces the old
+  // one and its recovery codes.
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Reset two-factor' }).click();
+  const reset = page.getByRole('dialog', { name: 'Reset two-factor authentication' });
+  await reset.getByLabel('Current password').fill(password);
+  await reset.getByLabel('Current code or recovery code').fill(firstCodes[0]!.trim());
+  await reset.getByRole('button', { name: 'Continue' }).click();
+  const newSecret = (await reset.locator('code').innerText()).replace(/\s+/g, '');
+  expect(newSecret).not.toBe(secret);
+  await reset.getByLabel('6-digit code').fill(totp(newSecret));
+  await reset.getByRole('button', { name: 'Verify' }).click();
+  await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible();
+  const newCodes = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allInnerTexts();
+  expect(newCodes).toHaveLength(8);
+  await page.getByLabel(/I saved my recovery codes/).check();
+  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Two-factor verification' })).toBeVisible();
+  await page.getByLabel('Verification code').fill(firstCodes[1]!.trim()); // an old recovery code no longer works
+  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await expect(page.getByText('That code was not accepted. Try again or use a recovery code.')).toBeVisible();
+  await page.getByLabel('Verification code').fill(newCodes[0]!.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
   await ctx.close();

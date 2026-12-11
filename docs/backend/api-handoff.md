@@ -1,4 +1,10 @@
-# API handoff 0.13.0 (patched to 0.13.1, then 0.14.0)
+# API handoff 0.13.0 (patched to 0.13.1, 0.14.0, then 0.15.0)
+
+0.15.0 (2026-12-11, Claude Code): `POST /auth/mfa/reset` (`resetFactor`, body `{password, otp}` where `otp` is a
+current authenticator code or an unused recovery code) returns an `Enrollment` for a replacement key. Confirm it with
+the existing `POST /auth/mfa/confirm`, which now replaces any previous factor and its recovery codes. Errors: `403
+FORBIDDEN` (password), `403 INVALID_FACTOR` (code), `409 NOT_ENROLLED`, `429 LIMIT` after 3 wrong codes in 15 minutes.
+See `docs/backend/status.md` BE-AUTH-07.
 
 0.14.0 (2026-12-11, Claude Code): `GET /marketing/notifications` and `POST /marketing/notifications/{id}/read` (marketing
 inbox, 403 for software accounts). `GET /events` also serves marketing accounts, with `marketing.changed {brandId,

@@ -107,6 +107,16 @@ export function domain(db, secret, production = false) {
       lead = actor.role === "team_lead",
       senior = actor.role === "senior",
       trainee = actor.role === "trainee";
+    function pendingFactor() {
+      const k = randomBytes(20),
+        expiresAt = now + 300000;
+      sql("INSERT OR REPLACE INTO pending_mfa VALUES(?,?,?,0)").run(
+        actor.id,
+        seal(k, secret),
+        expiresAt,
+      );
+      return { secret: base32(k), expiresAt };
+    }
     if (op === "factorCredential")
       return sql("SELECT password_hash FROM users WHERE id=?").get(actor.id);
     if (op === "changePassword") {
@@ -140,14 +150,28 @@ export function domain(db, secret, production = false) {
         fail(403, "FORBIDDEN");
       if (sql("SELECT 1 FROM mfa_credentials WHERE user_id=?").get(actor.id))
         fail(409, "ALREADY_ENROLLED");
-      const k = randomBytes(20),
-        expiresAt = now + 300000;
-      sql("INSERT OR REPLACE INTO pending_mfa VALUES(?,?,?,0)").run(
-        actor.id,
-        seal(k, secret),
-        expiresAt,
-      );
-      return { secret: base32(k), expiresAt };
+      return pendingFactor();
+    }
+    if (op === "resetFactor") {
+      if (
+        !ctx.verifiedHash ||
+        sql("SELECT password_hash FROM users WHERE id=?").get(actor.id)
+          .password_hash !== ctx.verifiedHash
+      )
+        fail(403, "FORBIDDEN");
+      if (!sql("SELECT 1 FROM mfa_credentials WHERE user_id=?").get(actor.id))
+        fail(409, "NOT_ENROLLED");
+      // Proof of the current factor: an authenticator code (not replayable) or a recovery code (consumed). A 401
+      // here would end the session in the browser, so a wrong code is a 403. The old factor and recovery codes keep
+      // working until confirmFactor replaces them, so an abandoned reset changes nothing else.
+      try {
+        verifyFactor(db, actor.id, secret, body.otp, true, now);
+      } catch (error) {
+        if (error.status === 401) fail(403, "INVALID_FACTOR");
+        throw error;
+      }
+      audit(actor.public_id);
+      return pendingFactor();
     }
     if (op === "confirmFactor") {
       const row = sql(
@@ -164,7 +188,9 @@ export function domain(db, secret, production = false) {
           : undefined;
       if (step === undefined) fail(403, "INVALID_FACTOR");
       return transaction(db, () => {
-        sql("INSERT INTO mfa_credentials VALUES(?,?,?)").run(
+        // A reset replaces the old factor and its recovery codes; a first enrolment has neither.
+        sql("DELETE FROM recovery_codes WHERE user_id=?").run(actor.id);
+        sql("INSERT OR REPLACE INTO mfa_credentials VALUES(?,?,?)").run(
           actor.id,
           row.secret,
           step,

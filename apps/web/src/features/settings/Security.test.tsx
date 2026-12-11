@@ -123,3 +123,95 @@ describe('Change password', () => {
     expect(csrf.get()).toBeNull();
   });
 });
+
+describe('Reset two-factor (contract 0.15.0)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    csrf.set(null);
+  });
+
+  /** Enrolled account; POST /auth/mfa/reset answers with `onReset`, /auth/mfa/confirm with recovery codes. */
+  function stubEnrolled(onReset: (body: unknown) => Response) {
+    const posts: { url: string; body: unknown; headers: Headers }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (init.method === 'POST') {
+          const body = JSON.parse(String(init.body));
+          posts.push({ url, body, headers: new Headers(init.headers) });
+          if (url.endsWith('/auth/mfa/reset')) return onReset(body);
+          if (url.endsWith('/auth/mfa/confirm')) return json(200, { codes: Array.from({ length: 8 }, (_, i) => `code-${i}`) });
+        }
+        if (url.endsWith('/auth/mfa')) return json(200, { enrolled: true, recoveryCodesRemaining: 2 });
+        if (url.endsWith('/auth/me')) return json(200, IDENTITY);
+        return json(404, { error: { code: 'NOT_FOUND', message: 'not found', details: [] }, requestId: 'r' });
+      }),
+    );
+    return posts;
+  }
+
+  function renderWithCodesPage() {
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(qk.session(), IDENTITY);
+    csrf.set(IDENTITY.csrfToken);
+    const router = createMemoryRouter(
+      [
+        { path: '/settings', element: <SecuritySection /> },
+        { path: '/mfa/recovery-codes', element: <p>recovery codes page</p> },
+      ],
+      { initialEntries: ['/settings'] },
+    );
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return router;
+  }
+
+  it('offers Reset instead of Set up once enrolled, and requires the current factor locally; axe clean', async () => {
+    const posts = stubEnrolled(() => json(500, {}));
+    renderWithCodesPage();
+    expect(await screen.findByText(/2 recovery codes left\. Reset two-factor to get new recovery codes\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset two-factor' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor authentication' });
+    fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toMatch(/code from your current authenticator app, or one of your recovery codes/);
+    expect(posts).toHaveLength(0);
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('keeps the dialog open with a clear message when the current code is rejected', async () => {
+    stubEnrolled(() => apiError(403, 'INVALID_FACTOR'));
+    renderWithCodesPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset two-factor' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor authentication' });
+    fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
+    fireEvent.change(within(dialog).getByLabelText('Current code or recovery code'), { target: { value: '000000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toMatch(/That code was not accepted/);
+    expect(within(dialog).getByLabelText('Current password')).toBeTruthy();
+  });
+
+  it('sends the password and current code, shows the new key, and confirms into the recovery-codes page', async () => {
+    const posts = stubEnrolled(() => json(200, { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', expiresAt: Date.now() + 300000 }));
+    const router = renderWithCodesPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset two-factor' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor authentication' });
+    fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
+    fireEvent.change(within(dialog).getByLabelText('Current code or recovery code'), { target: { value: ' 123456 ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    expect(await within(dialog).findByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeTruthy();
+    expect(posts[0]?.url).toMatch(/\/auth\/mfa\/reset$/);
+    expect(posts[0]?.body).toEqual({ password: 'pw-1234567890', otp: '123456' });
+    expect(posts[0]?.headers.get('X-CSRF-Token')).toBe('tok-1');
+    fireEvent.change(within(dialog).getByLabelText('6-digit code'), { target: { value: '654321' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/mfa/recovery-codes'));
+    expect(posts[1]?.url).toMatch(/\/auth\/mfa\/confirm$/);
+    expect(posts[1]?.body).toEqual({ otp: '654321' });
+  });
+});

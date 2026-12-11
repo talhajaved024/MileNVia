@@ -1,6 +1,36 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-10. The backend lives in `apps/api`. Shared contract 0.13.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.15.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## Production deployment (2026-12-11, Claude Code)
+
+- LIVE at `https://pm.brandmatrix.net` on the shared Hostinger VPS, first revision `637d457`, following
+  [hostinger.md](hostinger.md) step by step: Let's Encrypt certificate, host Nginx → Caddy edge on `127.0.0.1:8082`,
+  fresh database with the production CEO enrolled in two-factor, Gmail delivery configured in the server `.env`.
+  Checked from outside: `/api/v1/health/ready` `{"ok":true}`, HTTP redirects to HTTPS, CSP/HSTS/Permissions-Policy
+  headers present, Whatix still 200.
+- CI on GitHub passed all three jobs for `637d457` and `promote` created `production`. The update and backup timers
+  (runbook step 8) were handed to the owner on 2026-12-11; until they run, the VPS does not follow `production`.
+
+## BE-AUTH-07 / Self-service two-factor reset (2026-12-11, Claude Code; contract 0.15.0)
+
+- `POST /auth/mfa/reset` (`resetFactor`) lets an enrolled user replace their authenticator: password plus proof of the
+  current factor, either a current code or an unused recovery code (consumed). It returns a new pending key. The old
+  authenticator and recovery codes keep working until `POST /auth/mfa/confirm` succeeds with a code from the new key;
+  confirmation then replaces the factor, deletes the old recovery codes, issues eight new ones and ends every session.
+- A wrong code is `403 INVALID_FACTOR` (not 401, which would end the browser session); a wrong password `403 FORBIDDEN`;
+  no factor `409 NOT_ENROLLED`. Besides the 5-per-minute password limit, 3 wrong codes per session per 15 minutes
+  give `429 LIMIT`. Two-factor can be replaced but never switched off through the API.
+- Lost phone and all recovery codes: the operator runs `operator.mjs enroll-mfa <email>`, which now replaces an
+  existing factor (any account, including the production CEO), or the new `operator.mjs reset-mfa <email>`, which
+  removes the factor so the person signs in with the password and sets it up again (refused for the production CEO).
+  See [operations](operations.md).
+- Settings → Security shows **Reset two-factor** once enrolled (Set up before). The low-recovery-code hint no longer
+  points to an administrator reset that did not exist.
+- PASS. `npm test` 25/25 with the new `mfa-reset.test.mjs` (wrong password, wrong code, recovery-code proof, old key
+  valid until confirmation, restart replaces the pending key, old key and codes rejected afterwards, wrong-code
+  limit) and `role-matrix.test.mjs` covering `resetFactor` for every role. `production.test.mjs` covers `enroll-mfa`
+  replacing a factor and `reset-mfa` refusing the production CEO. `typecheck`, `lint`, `contracts:check` PASS. Playwright 64/64 (`npm run test:browser`) including the browser reset journey.
 
 ## BE-MKT-04 / Marketing notifications and live updates (2026-12-11, Claude Code; contract 0.14.0, migration 015)
 
@@ -29,15 +59,15 @@ A read-only review of all layers found no critical or high issues: no SQL inject
 - **Edge and CI.** The Caddy container is read-only, `cap_drop: ALL` plus `NET_BIND_SERVICE`, with `no-new-privileges`. Verified with Docker: it starts, serves and sends the headers. New headers: Permissions-Policy, Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy. Source maps are stripped from the image. CI actions are pinned to commit SHAs (v4.4.0).
 - **Frontend.** `safeNext` rejects control characters and backslashes and checks the resolved origin (`/\t/evil.example` was an open-redirect edge case).
 - PASS. `npm test` 23/23 (new `security.test.mjs`: self-approval, review waiver, upload rights, failure-only throttling, backup lane, planted-trigger restore; all 3 fail on the previous code). `npm run typecheck`, `npm run lint`, `npm run contracts:check`. Web: `typecheck`, `lint`, `test` 164/164, `build`, `bundle:report` 186.4 KB of 250 KB. The schema check passes on the long-lived development database.
-- PASS. Playwright 64/64 (`npm run test:browser`, 2026-12-11, with BE-MKT-04). NOT RUN: the hardened edge on the VPS.
-- Accepted or open. `style-src 'unsafe-inline'` stays in the CSP. Other processes on the shared VPS can reach loopback port 8082 with a forged `X-Forwarded-For`. Backups are unencrypted and on the same host until off-host copies exist. Base images are pinned by tag, not digest: record the digests at first deploy. Protect the `production` branch on GitHub. There is no attachment-delete operation yet.
+- PASS. Playwright 64/64 (`npm run test:browser`, 2026-12-11, with BE-MKT-04). PASS: the hardened edge serves production on the VPS (2026-12-11).
+- Accepted or open. `style-src 'unsafe-inline'` stays in the CSP. Other processes on the shared VPS can reach loopback port 8082 with a forged `X-Forwarded-For`. Backups are unencrypted and on the same host until off-host copies exist. Base images are pinned by tag, not digest: pin the digests now running on the VPS. Protect `main` and `production` on GitHub (free for a public repository). There is no attachment-delete operation yet.
 
 ## BE-AUTH-05 / MFA enrollment time window (fixed 2026-12-11 by Claude Code; Codex unavailable)
 
 - Defect: `confirmFactor` accepted only the code for the exact current 30-second step, while login accepts the previous, current and next step. A real user who typed a code near the end of its period, or whose phone clock was a few seconds off, got `403 INVALID_FACTOR` with the correct key. Each miss also used one of the 5 confirmation attempts, so after 5 misses even correct codes failed until setup was restarted. The E2E suite passed only because it computes the code at the moment it submits.
 - Fix: `apps/api/domain.mjs` enrollment uses the same ±1 step window as login and stores the matched step as `last_step` (replay protection unchanged). No contract change.
 - PASS. `npm test` (20/20), `npm run typecheck` and Prettier. `features.test.mjs` now confirms with the previous period's code and rejects one 3 steps old. Against the old code it fails with `INVALID_FACTOR`.
-- NOT RUN. Manual enrollment with a phone authenticator against the running app.
+- PASS (2026-12-11). The owner enrolled a phone authenticator for the production CEO and signed in with it.
 
 ## BE-AUTH-04 / Password reset delivery and one active session per account
 
@@ -137,4 +167,4 @@ Remaining external gates include a writable Git checkout and remote, online advi
 
 PASS. The merged Compose configuration publishes only 127.0.0.1:8082 and sets the HTTPS production origin. Bash syntax, contracts:check, typecheck and all 20 backend tests passed. The 60-second npm run bench completed 21,682 reads and 5,420 writes with zero workload errors and clean integrity.
 
-NOT RUN. The local Linux Docker daemon was unavailable. The Linux CI container rehearsal, VPS installation, DNS/TLS and authorized production browser checks await owner review and rollout. [Deployment runbook](hostinger.md)
+Superseded 2026-12-11: CI runs the Linux Compose rehearsal on every push, and the VPS installation, DNS/TLS and the owner's production sign-in passed (see "Production deployment" above). [Deployment runbook](hostinger.md)

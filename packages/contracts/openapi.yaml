@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.14.0",
+    "version": "0.15.0",
     "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
@@ -6056,7 +6056,83 @@
               }
             }
           }
-        }
+        },
+        "description": "Confirms a pending key from POST /auth/mfa/enroll or POST /auth/mfa/reset with a code from it (the current, previous or next 30-second step). Stores the factor, replacing any previous factor and its recovery codes, returns eight new recovery codes and ends every session of the account."
+      }
+    },
+    "/auth/mfa/reset": {
+      "post": {
+        "operationId": "resetFactor",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "otp": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "password",
+                  "otp"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "description": "Starts replacing the caller's authenticator. Requires the password and proof of the current factor: a code from the current authenticator app or an unused recovery code (consumed). Returns a new pending key; the current authenticator and recovery codes keep working until POST /auth/mfa/confirm succeeds with a code from the new key, which replaces the factor, issues eight new recovery codes and ends every session. 403 FORBIDDEN for a wrong password, 403 INVALID_FACTOR for a wrong code, 409 NOT_ENROLLED when no factor is set up, 429 after 3 wrong codes in 15 minutes."
       }
     },
     "/auth/password": {

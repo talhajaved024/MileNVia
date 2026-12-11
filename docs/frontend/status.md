@@ -1,9 +1,18 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-10 · Contract `@pm/contracts` **0.13.0** (sha256 `5b613180…`) · Contract commit
-`e176b2b`, backend `b47a6c3`, on `backend/gmail-invitations` (frontend changes below are uncommitted). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
+Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.15.0** (see `handoff-requests.md` for hashes) ·
+production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
+> **2026-12-11, contract 0.15.0 (two-factor reset, BE-AUTH-07):** Settings → Security shows **Reset two-factor** once
+> enrolled. The dialog asks for the password and a current code or a recovery code (lost phone), then shows the new
+> key; confirming it shows eight new recovery codes and signs out everywhere, as enrollment does. The old
+> authenticator keeps working until the new key is confirmed. A rejected code stays in the dialog with "That code was
+> not accepted". `Security.test.tsx` (3 new, axe clean); `features.spec.ts` extends the MFA journey with a reset by
+> recovery code, an old recovery code refused at sign-in and a new one accepted. Web `test` 172/172, `typecheck`,
+> `lint`, `build`, `bundle:report` 188.0 KB PASS. Playwright PASS 64/64 with no retries (`npm run test:browser`, fresh API),
+> including the reset journey.
+>
 > **2026-12-11, contract 0.14.0 (marketing notifications, BE-MKT-04; MFA error, BE-AUTH-06):** the bell is shown to
 > marketing accounts with their tracker inbox, which opens `/marketing?task=` (or the tracker when the task cannot be
 > opened). The CEO gets one badge for both inboxes and Software and Marketing tabs that open on the current workspace;
@@ -198,7 +207,7 @@ Vite warns that the main chunk is about 593 KB raw. The budget is defined on com
 |---|---|---|
 | Login, protected routes, `next` redirect, generic failure message (§05, §10) | `auth.spec.ts` | PASS |
 | No credentials/tokens in browser storage; logout clears session and cache (§05, §12) | `auth.spec.ts`; ESLint storage rule; recovery codes held in memory only | PASS |
-| MFA: enrollment, recovery codes shown once, `MFA_REQUIRED` login step (§05) | `features.spec.ts` with a test-side TOTP for a freshly invited user (never a seeded role) | PASS |
+| MFA: enrollment, recovery codes shown once, `MFA_REQUIRED` login step, self-service reset (0.15.0) (§05) | `features.spec.ts` with a test-side TOTP for a freshly invited user (never a seeded role) | PASS |
 | Invitation redeem; token removed from the URL; new password 10–256 characters (contract 0.7.0; `src/auth/password-policy.ts`) | `features.spec.ts`, `auth.spec.ts` (exactly 10 characters accepted by the real API), `password-policy.test.ts` | PASS |
 | CEO → members → task → Junior to review → Senior approves → progress → archive (§01) | `workflow.spec.ts` | PASS |
 | Stale edit 409 keeps user text (§06) | `workflow.spec.ts` | PASS |

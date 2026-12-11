@@ -1104,7 +1104,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Confirms a pending key from POST /auth/mfa/enroll or POST /auth/mfa/reset with a code from it (the current, previous or next 30-second step). Stores the factor, replacing any previous factor and its recovery codes, returns eight new recovery codes and ends every session of the account. */
         post: operations["confirmFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts replacing the caller's authenticator. Requires the password and proof of the current factor: a code from the current authenticator app or an unused recovery code (consumed). Returns a new pending key; the current authenticator and recovery codes keep working until POST /auth/mfa/confirm succeeds with a code from the new key, which replaces the factor, issues eight new recovery codes and ends every session. 403 FORBIDDEN for a wrong password, 403 INVALID_FACTOR for a wrong code, 409 NOT_ENROLLED when no factor is set up, 429 after 3 wrong codes in 15 minutes. */
+        post: operations["resetFactor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5233,6 +5251,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resetFactor: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                    otp: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrollment"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */

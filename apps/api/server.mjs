@@ -379,9 +379,18 @@ export async function build({
             body: id === "upload" ? undefined : req.body,
             requestId: req.id,
           };
-          if (id === "enrollFactor" || id === "changePassword") {
-            const changing = id === "changePassword";
+          if (
+            id === "enrollFactor" ||
+            id === "resetFactor" ||
+            id === "changePassword"
+          ) {
+            const changing = id === "changePassword",
+              resetting = id === "resetFactor",
+              factorFailures = "factor-reset:" + session;
             throttle(id + ":" + session, 5);
+            // A reset also needs the current factor: at most 3 wrong codes per 15 minutes. A session already passed
+            // two-factor at sign-in, so this only slows someone holding a stolen session and the password.
+            if (resetting && exhausted(factorFailures, 3)) fail(429, "LIMIT");
             await acquireHash();
             try {
               const { password_hash } = await db.call("factorCredential", {
@@ -404,11 +413,18 @@ export async function build({
                 reply.header("set-cookie", cookie(SESSION, "", 0));
                 return result;
               }
-              return await db.call(id, {
-                session,
-                requestId: req.id,
-                verifiedHash: password_hash,
-              });
+              try {
+                return await db.call(id, {
+                  session,
+                  requestId: req.id,
+                  verifiedHash: password_hash,
+                  body: resetting ? { otp: req.body.otp } : undefined,
+                });
+              } catch (error) {
+                if (resetting && error?.code === "INVALID_FACTOR")
+                  bucket(factorFailures, 900000).count++;
+                throw error;
+              }
             } finally {
               hashing--;
             }

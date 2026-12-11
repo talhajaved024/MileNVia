@@ -35,6 +35,22 @@ docker compose up -d
 docker compose ps
 ```
 
+### Lost authenticator
+
+A person who still has their authenticator or one recovery code resets two-factor themselves: Settings → Security →
+Reset two-factor. If they have lost both, the operator on the host either:
+
+- replaces the factor and prints a new key and eight recovery codes to hand over privately (any account; the only
+  option for the production CEO, who cannot sign in without a factor):
+  `docker compose run --rm api node apps/api/operator.mjs enroll-mfa person@example.org`
+- or removes the factor, so the person signs in with the password alone and sets it up again in Settings (refused for
+  the production CEO): `docker compose run --rm api node apps/api/operator.mjs reset-mfa person@example.org`
+
+Both end the person's sessions, delete their old recovery codes and are written to the audit log. Confirm the
+person's identity outside the app before running either.
+
+### Backups
+
 For a nightly snapshot, use the following command with a unique destination. Keep encrypted off-host copies and retain the manifest, database and immutable objects together. The proposed 7 daily, 4 weekly and 3 monthly retention schedule requires owner approval. The compose backup volume is on-host. Copying to independent storage and monitoring free space, WAL growth, backup freshness and failures are operator duties.
 
 ```sh

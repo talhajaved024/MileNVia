@@ -108,6 +108,18 @@ test(
       .trim()
       .split(/\s+/);
     assert.equal(codes.length, 8);
+    // A lost authenticator: enroll-mfa again replaces the factor and its recovery codes. reset-mfa refuses the CEO,
+    // who cannot sign in without a factor in production.
+    await assert.rejects(cli("reset-mfa", email), /use enroll-mfa/);
+    const replaced = await cli("enroll-mfa", email);
+    const newCodes = replaced.stdout
+      .trim()
+      .split("Single-use recovery codes")[1]
+      .trim()
+      .split(/\s+/);
+    assert.notEqual(newCodes[0], codes[0]);
+    await login(codes[1], 401);
+    codes.splice(0, codes.length, ...newCodes);
     const headers = await login(codes[0], 200);
     const created = await fetch(base + "/projects", {
       method: "POST",
@@ -163,7 +175,7 @@ test(
       (await fetch(base + "/auth/me", { headers: recoveredHeaders })).status,
       401,
     );
-    const enrollmentKey = enrolled.stdout.match(/\) ([A-Z2-7]{32})/)[1];
+    const enrollmentKey = replaced.stdout.match(/\) ([A-Z2-7]{32})/)[1];
     const bits = Array.from(enrollmentKey, (c) =>
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
         .indexOf(c)
