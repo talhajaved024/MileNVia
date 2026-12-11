@@ -1564,6 +1564,8 @@ export interface components {
             canResendInvite?: boolean;
             /** @description Whether the person has two-factor authentication set up (always present from 0.16.0). */
             mfaEnrolled?: boolean;
+            /** @description Present for department accounts in CEO People responses. True when the current valid session contacted the server within the last two minutes, including live connection checks. Omitted for CEOs. */
+            online?: boolean;
         };
         UserPage: {
             items: components["schemas"]["User"][];

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.18.0",
+    "version": "0.19.0",
     "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
@@ -8497,6 +8497,10 @@
           "mfaEnrolled": {
             "type": "boolean",
             "description": "Whether the person has two-factor authentication set up (always present from 0.16.0)."
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Present for department accounts in CEO People responses. True when the current valid session contacted the server within the last two minutes, including live connection checks. Omitted for CEOs."
           }
         },
         "required": [
