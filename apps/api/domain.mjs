@@ -25,6 +25,9 @@ import { fail, hash, mac, equal, token } from "./security.ts";
 
 export function domain(db, secret) {
   const statements = new Map();
+  // Ephemeral presence for this installation's single API worker. Never persist activity history.
+  const onlineUntil = new Map();
+  let nextPresenceCleanup = 0;
   function sql(query) {
     if (!statements.has(query)) statements.set(query, db.prepare(query));
     return statements.get(query);
@@ -110,8 +113,25 @@ export function domain(db, secret) {
         fail(401, "SESSION_REPLACED");
       fail(401, "UNAUTHENTICATED");
     }
+    if (now >= nextPresenceCleanup) {
+      for (const [key, until] of onlineUntil) {
+        if (until <= now) onlineUntil.delete(key);
+      }
+      nextPresenceCleanup = now + 60000;
+    }
+    if (actor.role !== "ceo") {
+      onlineUntil.set(
+        session,
+        Math.min(now + 120000, actor.idle_until, actor.absolute_until),
+      );
+    }
     // Passive identity checks and stream heartbeats must not count as user activity.
-    if (op !== "me" && op !== "events" && actor.idle_until - now < 1740000)
+    if (
+      op !== "me" &&
+      op !== "events" &&
+      op !== "users" &&
+      actor.idle_until - now < 1740000
+    )
       sql("UPDATE sessions SET idle_until=? WHERE token_hash=?").run(
         Math.min(now + 1800000, actor.absolute_until),
         session,
@@ -797,6 +817,7 @@ export function domain(db, secret) {
     )
       return admin({
         ...shared,
+        onlineUntil,
         verifiedHash: ctx.verifiedHash,
         query,
         specialties: contract["x-primary-specialties"],

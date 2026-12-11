@@ -1,4 +1,8 @@
-# API handoff 0.18.0
+# API handoff 0.19.0
+
+Contract `4133e98` adds the optional boolean `User.online` to CEO directory and user-action responses. Department accounts are online while their current valid session has contacted the server in the previous two minutes, including authenticated live-stream checks. Logout and session revocation invalidate presence immediately. CEO rows omit the field. Presence is ephemeral, with no activity history or database migration. The open department list refreshes every 30 seconds; these reads do not renew the CEO session's idle deadline.
+
+## Earlier API handoff 0.18.0
 
 Local contract commit `6fb1da6`. CEO invitation redemption activates the account with the chosen password. Sign-in requires a second factor when one is enrolled. All roles can replace or disable their own factor with the existing password and factor proof.
 

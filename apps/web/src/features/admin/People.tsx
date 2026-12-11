@@ -370,11 +370,12 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
             const specialties = SPECIALTIES_BY_DOMAIN[accountDomain(u)].length > 0;
             // Only a pending (unredeemed) invitation can be resent (0.12.0): such rows are inactive but not deactivated.
             const pending = u.canResendInvite === true;
+            const isYou = u.id === identity.id;
             return (
-              <li key={u.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+              <li key={u.id} className={`flex flex-wrap items-center gap-3 border-l-[3px] py-2.5 pl-[13px] pr-4 ${isYou ? 'border-l-accent bg-accent-soft/60' : 'border-l-transparent'}`}>
                 <Avatar name={u.name} id={u.id} decorative />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{u.name}{u.id === identity.id ? <span className="text-muted"> (you)</span> : null}</div>
+                  <div className="flex items-center gap-2"><span className="truncate font-medium">{u.name}</span>{isYou ? <Badge tone="accent">You</Badge> : null}</div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="sr-only">Role: </span><RoleBadge role={u.role} domain={domain} />
                     {/* Older CEO profiles may keep a previously recorded specialty: shown, never editable. */}
@@ -382,6 +383,12 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
                     {pending ? <Badge tone="info">Invitation pending</Badge> : u.active ? null : <Badge tone="danger">Deactivated</Badge>}
                   </div>
                 </div>
+                {domain !== 'organization' && u.active && typeof u.online === 'boolean' ? (
+                  <span title="Online means this account connected within the last two minutes." className={`inline-flex items-center gap-1.5 text-xs font-medium ${u.online ? 'text-success' : 'text-muted'}`}>
+                    <span aria-hidden="true" className={`size-2 rounded-full ${u.online ? 'bg-success' : 'border border-current'}`} />
+                    {u.online ? 'Online' : 'Offline'}
+                  </span>
+                ) : null}
                 {u.active || pending ? (
                   <Menu>
                     <MenuTrigger asChild><IconButton label={`Actions for ${u.name}`} icon={<MoreHorizontal />} /></MenuTrigger>

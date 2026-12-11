@@ -1,6 +1,15 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.18.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.19.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## People directory presence (contract 0.19.0)
+
+The signed-in CEO has a highlighted row in Organization. Software Development and Marketing rows show presence for active accounts. The API tracks recent contact in memory, looks up the current session, and omits presence for CEOs. Verified logout, expiration after two minutes, and return to online after a new authenticated request. Passive directory refreshes preserve the viewer's idle timeout.
+
+- PASS. `npm run contracts:check`, both typechecks and lint commands, production web build, 28 backend tests and 183 frontend tests. The focused session test passed with an additional controlled-clock expiration and reconnection check.
+- PASS. Local 60-second `npm run bench` verification with 50 sessions: 19,890 reads, 4,974 writes, p95 44.735/46.047 ms, zero workload errors, integrity OK and one setup login throttled.
+- PASS. All 66 production-preview browser tests, including the CEO self marker, department Online/Offline labels and People accessibility checks.
+- Pending owner review and deployment. No schema migration is needed.
 
 ## CEO invitation sign-in and account reactivation (2026-12-11, contract 0.18.0)
 

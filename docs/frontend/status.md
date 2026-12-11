@@ -1,8 +1,10 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.18.0** (see `handoff-requests.md` for hashes) ·
+Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.19.0** (see `handoff-requests.md` for hashes) ·
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
+
+**Contract 0.19.0.** People highlights the signed-in CEO with the theme accent and a You badge. Active department accounts show Online or Offline with a filled or outlined dot and text. The department list refreshes every 30 seconds while visible. All 66 real-API browser tests passed, including presence and the People axe check; all 183 frontend unit/component tests passed.
 
 **2026-12-11, contract 0.18.0.** CEO accounts have both self-service authenticator actions in Settings. People shows Activate for a deactivated user. A new real-browser scenario verifies inviting a second CEO, password setup, first sign-in, authenticator controls, deactivation, session revocation, reactivation and fresh sign-in. All 66 browser tests passed; 183 web unit/component tests passed.
 

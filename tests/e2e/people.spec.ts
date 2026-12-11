@@ -109,13 +109,21 @@ test('each person appears only in their own tab; CEOs only in the organization s
   const page = await context.newPage();
   await page.goto('/admin?tab=users');
 
-  const ceoRow = organization(page).getByRole('listitem').filter({ has: page.getByText(`${ceoName} (you)`, { exact: true }) }); // the row reads "<name> (you)"
+  const junior = await apiAs('junior');
+  const juniorName = (await junior.call('GET', '/auth/me')).json.name;
+  await junior.ctx.dispose();
+  await page.reload();
+
+  const ceoRow = organization(page).getByRole('listitem').filter({ has: page.getByText('You', { exact: true }) });
+  await expect(ceoRow).toContainText(ceoName);
+  await expect(ceoRow.getByText(/^(online|offline)$/i)).toHaveCount(0);
   await expect(ceoRow.getByText('CEO', { exact: true })).toBeVisible();
   await expect(organization(page).getByText(softwarePerson.name)).toHaveCount(0);
 
   await openTab(page, 'Software Development');
   const software = tabList(page, 'Software Development');
-  await expect(software.getByText(softwarePerson.name)).toBeVisible();
+  await expect(software.getByRole('listitem').filter({ hasText: softwarePerson.name }).getByText('Offline', { exact: true })).toBeVisible();
+  await expect(software.getByRole('listitem').filter({ has: page.getByText(juniorName, { exact: true }) }).getByText('Online', { exact: true })).toBeVisible();
   await expect(software.getByRole('listitem').filter({ hasText: softwarePerson.name }).getByText('Frontend Developer')).toBeVisible();
   await expect(software.getByText(marketingPerson.name)).toHaveCount(0);
   await expect(software.getByText('CEO', { exact: true })).toHaveCount(0); // no CEO badge in a department

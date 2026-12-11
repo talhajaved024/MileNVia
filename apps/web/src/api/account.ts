@@ -143,6 +143,7 @@ export function useForgotPassword() {
  */
 export function useUsers(enabled: boolean, domain?: AccountDomain, limit = 100) {
   return useInfiniteQuery({
+    refetchInterval: domain === 'software' || domain === 'marketing' ? 30_000 : false,
     queryKey: qk.admin.users(domain ?? 'all', limit),
     queryFn: ({ pageParam, signal }) => api.get('/users', { query: { limit, cursor: pageParam, ...(domain ? { domain } : {}) }, signal }),
     initialPageParam: first,

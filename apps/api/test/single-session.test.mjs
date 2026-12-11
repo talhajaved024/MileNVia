@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "../server.mjs";
+import { domain } from "../domain.mjs";
 import { database } from "../database.ts";
 import { seed } from "../accounts.mjs";
 import { token } from "../security.ts";
@@ -97,4 +98,43 @@ test("latest login survives concurrent sign-ins, stale tabs and stale logout", a
     200,
   );
   assert.equal(db.prepare("SELECT count(*) AS n FROM sessions").get().n, 1);
+  const ceo = await login(app, accounts.ceo);
+  const people = async () =>
+    (await app.inject({ url: "/api/v1/users", headers: ceo })).json().items;
+  const online = async () =>
+    (await people()).find((u) => u.id === accounts.junior.id).online;
+  assert.equal(await online(), true);
+  assert.equal(
+    (await people()).find((u) => u.id === accounts.ceo.id).online,
+    undefined,
+  );
+  // Advance this in-process worker's clock without delaying the HTTP suite or altering the real session.
+  const clock = Date.now();
+  const now = t.mock.method(Date, "now", () => clock);
+  const local = domain(db, token());
+  const sessionFor = (role) =>
+    db
+      .prepare(
+        "SELECT token_hash FROM sessions JOIN users ON users.id=sessions.user_id WHERE role=?",
+      )
+      .get(role).token_hash;
+  const departmentSession = sessionFor("junior");
+  const directory = { session: sessionFor("ceo") };
+  const present = () =>
+    local("users", directory).items.find((u) => u.id === accounts.junior.id)
+      .online;
+  local("me", { session: departmentSession });
+  assert.equal(present(), true);
+  now.mock.mockImplementation(() => clock + 120001);
+  assert.equal(present(), false);
+  local("me", { session: departmentSession });
+  assert.equal(present(), true);
+  now.mock.restore();
+  const ended = await app.inject({
+    method: "POST",
+    url: "/api/v1/auth/logout",
+    headers: latest,
+  });
+  assert.equal(ended.statusCode, 200);
+  assert.equal(await online(), false);
 });

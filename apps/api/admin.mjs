@@ -20,16 +20,23 @@ export function admin({
   now,
   transaction,
   db,
+  onlineUntil,
   verifiedHash,
 }) {
   const userSelect =
-    "SELECT id,public_id,name,active,role,domain,specialty,version,(active=0 AND password_hash='invited') pending,EXISTS(SELECT 1 FROM mfa_credentials m WHERE m.user_id=users.id) mfa FROM users WHERE 1";
+    "SELECT id,public_id,name,active,role,domain,specialty,version,(SELECT token_hash FROM sessions WHERE user_id=users.id) presence_session,(active=0 AND password_hash='invited') pending,EXISTS(SELECT 1 FROM mfa_credentials m WHERE m.user_id=users.id) mfa FROM users WHERE 1";
   const userDto = (u) => ({
     id: u.public_id,
     name: u.name,
     active: !!u.active,
     canResendInvite: !!u.pending,
     mfaEnrolled: !!u.mfa,
+    ...(u.role === "ceo"
+      ? {}
+      : {
+          online:
+            !!u.active && (onlineUntil.get(u.presence_session) ?? 0) > now,
+        }),
     role: u.role,
     domain: u.domain,
     specialty: u.specialty,
