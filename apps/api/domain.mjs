@@ -173,13 +173,15 @@ export function domain(db, secret, production = false) {
         fail(409, "ALREADY_ENROLLED");
       return pendingFactor();
     }
-    if (op === "resetFactor") {
+    if (op === "resetFactor" || op === "disableFactor") {
       if (
         !ctx.verifiedHash ||
         sql("SELECT password_hash FROM users WHERE id=?").get(actor.id)
           .password_hash !== ctx.verifiedHash
       )
         fail(403, "FORBIDDEN");
+      if (op === "disableFactor" && actor.role === "ceo")
+        fail(409, "CEO_FACTOR");
       if (!sql("SELECT 1 FROM mfa_credentials WHERE user_id=?").get(actor.id))
         fail(409, "NOT_ENROLLED");
       // Proof of the current factor: an authenticator code (not replayable) or a recovery code (consumed). A 401
@@ -192,6 +194,21 @@ export function domain(db, secret, production = false) {
         throw error;
       }
       audit(actor.public_id);
+      if (op === "disableFactor") {
+        for (const table of [
+          "mfa_credentials",
+          "pending_mfa",
+          "recovery_codes",
+        ])
+          sql(`DELETE FROM ${table} WHERE user_id=?`).run(actor.id);
+        sql("DELETE FROM sessions WHERE user_id=? AND token_hash<>?").run(
+          actor.id,
+          session,
+        );
+        return sql(
+          "UPDATE users SET version=version+1,updated_at=? WHERE id=? RETURNING email",
+        ).get(now, actor.id);
+      }
       return pendingFactor();
     }
     if (op === "confirmFactor") {

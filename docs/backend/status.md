@@ -1,6 +1,15 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.16.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.17.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## Self-service two-factor disable (2026-12-11, contract 0.17.0)
+
+Resumed from Claude's draft contract. Local contract commit `01991f9`. Settings offers authenticator replacement and, for enrolled non-CEO accounts, a separate action to turn off two-factor. The API requires the password and current-factor proof, records an audit entry, removes the enrolled and pending credentials, preserves the caller's session, and requests a security notice when email is configured.
+
+- PASS. Contract drift check, backend and web typecheck, backend and web lint, and production web build.
+- PASS. `npm test` (28), frontend Vitest (183), and `npm run test:browser` against the local production web build and isolated SQLite API (65). The browser covered turning off two-factor, reload with the same session, re-enrollment and the separate CEO reset workflow.
+- PASS. Local 60-second verification with `BENCH_SECONDS=60 npm run bench`, 50 sessions, 19,997 reads and 4,999 writes, p95 46.623/50.239 ms, zero workload errors, integrity OK. One setup login was throttled.
+- Pending release gates include human review and the full target-host workload. Mail notification routing was tested with an injected sender. Live mailbox delivery was not exercised.
 
 ## INC-01 / First automatic deployment stopped the API (2026-12-11, Claude Code)
 

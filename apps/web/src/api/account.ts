@@ -82,6 +82,14 @@ export function useMfaStatus() {
   return useQuery({ queryKey: qk.mfa(), queryFn: ({ signal }) => api.get('/auth/mfa', { signal }) });
 }
 
+export function useDisableMfa() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { password: string; otp: string }) => api.post('/auth/mfa/disable', { body }),
+    onSuccess: () => client.setQueryData(qk.mfa(), { enrolled: false, recoveryCodesRemaining: 0 }),
+  });
+}
+
 export function useEnrollMfa() {
   return useMutation({ mutationFn: (password: string) => api.post('/auth/mfa/enroll', { body: { password } }) });
 }

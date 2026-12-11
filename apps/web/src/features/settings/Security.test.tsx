@@ -124,7 +124,7 @@ describe('Change password', () => {
   });
 });
 
-describe('Reset two-factor (contract 0.15.0)', () => {
+describe('Replace authenticator (contract 0.15.0)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     csrf.set(null);
@@ -173,10 +173,10 @@ describe('Reset two-factor (contract 0.15.0)', () => {
   it('offers Reset instead of Set up once enrolled, and requires the current factor locally; axe clean', async () => {
     const posts = stubEnrolled(() => json(500, {}));
     renderWithCodesPage();
-    expect(await screen.findByText(/2 recovery codes left\. Reset two-factor to get new recovery codes\./)).toBeTruthy();
+    expect(await screen.findByText(/2 recovery codes left\. Replace your authenticator to get new recovery codes\./)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset two-factor' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor authentication' });
+    fireEvent.click(screen.getByRole('button', { name: 'Replace authenticator' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Replace authenticator' });
     fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(/code from your current authenticator app, or one of your recovery codes/);
@@ -187,8 +187,8 @@ describe('Reset two-factor (contract 0.15.0)', () => {
   it('keeps the dialog open with a clear message when the current code is rejected', async () => {
     stubEnrolled(() => apiError(403, 'INVALID_FACTOR'));
     renderWithCodesPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset two-factor' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor authentication' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace authenticator' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Replace authenticator' });
     fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
     fireEvent.change(within(dialog).getByLabelText('Current code or recovery code'), { target: { value: '000000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
@@ -199,8 +199,8 @@ describe('Reset two-factor (contract 0.15.0)', () => {
   it('sends the password and current code, shows the new key, and confirms into the recovery-codes page', async () => {
     const posts = stubEnrolled(() => json(200, { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', expiresAt: Date.now() + 300000 }));
     const router = renderWithCodesPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset two-factor' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor authentication' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace authenticator' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Replace authenticator' });
     fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
     fireEvent.change(within(dialog).getByLabelText('Current code or recovery code'), { target: { value: ' 123456 ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));

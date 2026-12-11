@@ -1,6 +1,6 @@
 import { Copy, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { useChangePassword, useConfirmMfa, useEnrollMfa, useMfaStatus, useResetMfa } from '@/api/account';
+import { useChangePassword, useConfirmMfa, useDisableMfa, useEnrollMfa, useMfaStatus, useResetMfa } from '@/api/account';
 import { describeError, fieldErrors, isApiError } from '@/api/errors';
 import { useNavigate } from 'react-router';
 import { stashRecoveryCodes } from '@/auth/recovery-codes';
@@ -66,7 +66,7 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent
-        title={reset ? 'Reset two-factor authentication' : 'Set up two-factor authentication'}
+        title={reset ? 'Replace authenticator' : 'Set up two-factor authentication'}
         description={
           step.kind === 'password'
             ? reset
@@ -207,9 +207,31 @@ export function SecuritySection() {
   );
 }
 
+function DisableFactorDialog({ onClose }: { onClose: () => void }) {
+  const disable = useDisableMfa();
+  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !disable.isPending) onClose(); }}>
+      <DialogContent title="Turn off two-factor authentication?" description="Future sign-ins will use your password alone. Your authenticator and recovery codes will stop working."
+        footer={<><Button onClick={onClose} disabled={disable.isPending}>Cancel</Button><Button variant="danger" type="submit" form="disable-factor" loading={disable.isPending}>Turn off two-factor</Button></>}>
+        <form id="disable-factor" className="flex flex-col gap-4" onSubmit={(event) => {
+          event.preventDefault();
+          disable.mutate({ password, otp: otp.trim() }, { onSuccess: () => { toast.success('Two-factor authentication turned off'); onClose(); } });
+        }}>
+          {disable.isError ? <p role="alert">{isApiError(disable.error) && disable.error.code === 'FORBIDDEN' ? 'The password is incorrect.' : describeError(disable.error).message}</p> : null}
+          <Field label="Current password">{(p) => <Input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />}</Field>
+          <Field label="Current code or recovery code">{(p) => <Input {...p} autoComplete="one-time-code" required maxLength={80} value={otp} onChange={(e) => setOtp(e.target.value)} />}</Field>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function MfaRow() {
+  const identity = useIdentity();
   const status = useMfaStatus();
-  const [dialog, setDialog] = useState<'setup' | 'reset' | null>(null);
+  const [dialog, setDialog] = useState<'setup' | 'reset' | 'disable' | null>(null);
   if (status.isPending) return <div className="p-4"><Skeleton className="h-10" /></div>;
   if (status.isError) return <ErrorState compact error={status.error} onRetry={() => void status.refetch()} />;
   const s = status.data;
@@ -219,11 +241,12 @@ function MfaRow() {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 font-medium">Two-factor authentication {s.enrolled ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}</div>
         <p className="text-sm text-muted">
-          {s.enrolled ? `${s.recoveryCodesRemaining} recovery code${s.recoveryCodesRemaining === 1 ? '' : 's'} left.${s.recoveryCodesRemaining <= 2 ? ' Reset two-factor to get new recovery codes.' : ''} Reset it to move to a new phone or authenticator app.` : 'Require a code from an authenticator app when you sign in.'}
+          {s.enrolled ? `${s.recoveryCodesRemaining} recovery code${s.recoveryCodesRemaining === 1 ? '' : 's'} left.${s.recoveryCodesRemaining <= 2 ? ' Replace your authenticator to get new recovery codes.' : ''} Replace it to move to a new phone or authenticator app.` : 'Require a code from an authenticator app when you sign in.'}
         </p>
       </div>
-      {s.enrolled ? <Button onClick={() => setDialog('reset')}>Reset two-factor</Button> : <Button variant="primary" onClick={() => setDialog('setup')}>Set up</Button>}
-      {dialog ? <EnrollDialog reset={dialog === 'reset'} onClose={() => setDialog(null)} /> : null}
+      {s.enrolled ? <Button onClick={() => setDialog('reset')}>Replace authenticator</Button> : <Button variant="primary" onClick={() => setDialog('setup')}>Set up</Button>}
+      {s.enrolled && identity.role !== 'ceo' ? <Button onClick={() => setDialog('disable')}>Turn off two-factor</Button> : null}
+      {dialog === 'disable' ? <DisableFactorDialog onClose={() => setDialog(null)} /> : dialog ? <EnrollDialog reset={dialog === 'reset'} onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }

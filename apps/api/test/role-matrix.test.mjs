@@ -250,7 +250,10 @@ test("all six software roles exercise each authenticated software operation at i
         } else
           assert.throws(
             () => act(role, op, params, body, extra),
-            (e) => e.status === 403 && e.code === "FORBIDDEN",
+            (e) =>
+              op === "disableFactor"
+                ? e.status === 409 && e.code === "CEO_FACTOR"
+                : e.status === 403 && e.code === "FORBIDDEN",
             role + " " + op,
           );
       } finally {
@@ -304,14 +307,23 @@ test("all six software roles exercise each authenticated software operation at i
       );
     });
     const resetProof = {};
-    check("resetFactor", true, {}, resetProof, factorContext, () => {
+    const prepareFactor = () => {
       const key = randomBytes(20);
       db.prepare("INSERT INTO mfa_credentials VALUES(?,?,-1)").run(
         self.id,
         seal(key, secret),
       );
       resetProof.otp = totp(key, Math.floor(Date.now() / 30000));
-    });
+    };
+    check("resetFactor", true, {}, resetProof, factorContext, prepareFactor);
+    check(
+      "disableFactor",
+      !chief,
+      {},
+      resetProof,
+      factorContext,
+      prepareFactor,
+    );
     const notification = db
       .prepare(
         "SELECT public_id FROM notifications WHERE recipient_id=? ORDER BY id LIMIT 1",

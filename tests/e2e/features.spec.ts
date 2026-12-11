@@ -287,11 +287,11 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
 
-  // Reset two-factor (contract 0.15.0): a recovery code stands in for a lost phone, then a new key replaces the old
+  // Replace authenticator (contract 0.15.0): a recovery code stands in for a lost phone, then a new key replaces the old
   // one and its recovery codes.
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'Reset two-factor' }).click();
-  const reset = page.getByRole('dialog', { name: 'Reset two-factor authentication' });
+  await page.getByRole('button', { name: 'Replace authenticator' }).click();
+  const reset = page.getByRole('dialog', { name: 'Replace authenticator' });
   await reset.getByLabel('Current password').fill(password);
   await reset.getByLabel('Current code or recovery code').fill(firstCodes[0]!.trim());
   await reset.getByRole('button', { name: 'Continue' }).click();
@@ -314,6 +314,32 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.getByText('That code was not accepted. Try again or use a recovery code.')).toBeVisible();
   await page.getByLabel('Verification code').fill(newCodes[0]!.trim());
+  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await expect(page.locator('main h1')).toContainText('Ivy');
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Turn off two-factor' }).click();
+  const disableDialog = page.getByRole('dialog', { name: 'Turn off two-factor authentication?' });
+  await disableDialog.getByLabel('Current password').fill(password);
+  await disableDialog.getByLabel('Current code or recovery code').fill(newCodes[1]!.trim());
+  await disableDialog.getByRole('button', { name: 'Turn off two-factor' }).click();
+  await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Set up' }).click();
+
+  // Re-enroll for the separate administrator-reset scenario.
+  await dialog.getByLabel('Current password').fill(password);
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  const reenrolledSecret = (await dialog.locator('code').innerText()).replace(/\s+/g, '');
+  await dialog.getByLabel('6-digit code').fill(totp(reenrolledSecret));
+  await dialog.getByRole('button', { name: 'Verify' }).click();
+  const loginCode = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').first().innerText();
+  await page.getByLabel(/I saved my recovery codes/).check();
+  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Verification code').fill(loginCode.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
 

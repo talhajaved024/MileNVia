@@ -1,8 +1,10 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.16.0** (see `handoff-requests.md` for hashes) ·
+Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.17.0** (see `handoff-requests.md` for hashes) ·
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
+
+**2026-12-11, contract 0.17.0.** Settings → Security distinguishes replacing an authenticator from turning two-factor off. The disable action requires the password and a current authenticator or recovery code and is unavailable to CEOs. Browser verification passed on the isolated production preview, including disable, reload and re-enrollment. The full run passed 65 browser tests and 183 frontend unit/component tests. Contract commit `01991f9`.
 
 > **2026-12-11, "app was updated" banner (no contract change):** every production build gets an id, compiled in as
 > `__APP_BUILD__` and written to `/version.json` (Caddy serves it `no-cache`; the client fetches it `no-store`). Signed-in

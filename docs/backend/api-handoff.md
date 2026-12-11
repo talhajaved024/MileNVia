@@ -1,4 +1,8 @@
-# API handoff 0.13.0 (patched to 0.13.1, 0.14.0, 0.15.0, then 0.16.0)
+# API handoff 0.17.0
+
+Contract commit `01991f9` adds `POST /auth/mfa/disable`. Settings sends the current password and an authenticator or recovery code. Success returns `{ "ok": true }`, clears the factor, pending setup and recovery codes, preserves the current session, and requests an email notice when delivery is configured. CEO accounts receive `409 CEO_FACTOR`. Authenticator replacement still uses `POST /auth/mfa/reset`. Both actions share the failed-code limit. No database migration is required.
+
+## Earlier API handoff 0.13.0 (patched to 0.13.1, 0.14.0, 0.15.0, then 0.16.0)
 
 0.16.0 (2026-12-11, Claude Code): `POST /auth/forgot-password` (`forgotPassword`, public with the pre-sign-in CSRF
 token, body `{email}`) always answers `200 {ok: true}` and emails a reset link only to an active account. `POST
