@@ -159,6 +159,8 @@ const CODE_COPY: Record<string, { title: string; message: string }> = {
   INVALID_CURRENT_PASSWORD: { title: 'Current password incorrect', message: 'The current password is incorrect.' },
   PASSWORD_UNCHANGED: { title: 'Choose a new password', message: 'The new password must be different from your current one.' },
   ALREADY_ENROLLED: { title: 'Already enrolled', message: 'Two-factor authentication is already set up for this account.' },
+  CEO_FACTOR: { title: 'Not available for CEOs', message: 'A CEO resets their own two-factor in Settings → Security. If they lost their phone and recovery codes, the server operator replaces it.' },
+  NOT_ENROLLED: { title: 'Not set up', message: 'Two-factor authentication is not set up for this account. Reload the page to set it up.' },
   EXPORT_EXPIRED: { title: 'Export expired', message: 'Request a fresh export.' },
   STORAGE_LIMIT: { title: 'Storage full', message: 'The upload quota is full. Ask an administrator to free space.' },
   JOB_LIMIT: { title: 'Queue full', message: 'Too many jobs are running. Try again in a minute.' },

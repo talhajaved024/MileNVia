@@ -422,3 +422,53 @@ describe('Password reset email (0.13.0, BE-AUTH-04)', () => {
     }
   });
 });
+
+describe('CEO resets another person\'s two-factor (0.16.0)', () => {
+  const enrolled = (domain: string | null) =>
+    domain === 'software'
+      ? [user({ id: 's1', name: 'Sam Senior', role: 'senior', domain: 'software', mfaEnrolled: true, version: 4 }), user({ id: 's2', name: 'Nia Noauth', role: 'junior', domain: 'software', mfaEnrolled: false })]
+      : domain === 'organization'
+        ? [user({ id: 'ceo', name: 'Cara CEO', role: 'ceo', domain: 'organization', mfaEnrolled: true }), user({ id: 'c2', name: 'Cleo CEO', role: 'ceo', domain: 'organization', mfaEnrolled: true })]
+        : (PEOPLE[domain ?? ''] ?? []);
+
+  async function openMenu(listName: string, person: string) {
+    const list = await screen.findByRole('list', { name: listName });
+    fireEvent.pointerDown(within(list).getByRole('button', { name: `Actions for ${person}` }), { button: 0, ctrlKey: false });
+    return screen.findByRole('menu');
+  }
+
+  it('offers Reset two-factor only for enrolled people outside the CEO role', async () => {
+    stubApi({ list: enrolled });
+    renderPeople();
+    expect(within(await openMenu('Software Development people', 'Sam Senior')).getByRole('menuitem', { name: /Reset two-factor/ })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(within(await openMenu('Software Development people', 'Nia Noauth')).queryByRole('menuitem', { name: /Reset two-factor/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(within(await openMenu('Organization people', 'Cleo CEO')).queryByRole('menuitem', { name: /Reset two-factor/ })).toBeNull();
+  });
+
+  it('asks for the CEO password, shows a wrong password on the field, then sends the row version (axe clean)', async () => {
+    let answer = apiError(403, 'FORBIDDEN');
+    const calls = stubApi({ list: enrolled, write: () => answer });
+    renderPeople();
+    fireEvent.click(within(await openMenu('Software Development people', 'Sam Senior')).getByRole('menuitem', { name: /Reset two-factor/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset two-factor for Sam Senior?' });
+    await expectNoAxeViolations(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset two-factor' }));
+    expect(await within(dialog).findByText('Enter your password to confirm.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'wrong one' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset two-factor' }));
+    expect(await within(dialog).findByText('Your password is incorrect.')).toBeInTheDocument();
+    answer = json(200, user({ id: 's1', name: 'Sam Senior', role: 'senior', domain: 'software', mfaEnrolled: false, version: 5 }));
+    fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'ceo password 1' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reset two-factor' }));
+    expect(await screen.findByText('Two-factor reset')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reset two-factor for Sam Senior?' })).toBeNull());
+    const write = calls.filter((c) => c.method === 'POST').at(-1);
+    expect(write?.path).toBe('/users/s1/mfa-reset');
+    expect(write?.body).toEqual({ expectedVersion: 4, password: 'ceo password 1' });
+  });
+});

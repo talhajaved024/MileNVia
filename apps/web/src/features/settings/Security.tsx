@@ -1,11 +1,12 @@
 import { Copy, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { useChangePassword, useConfirmMfa, useEnrollMfa, useMfaStatus } from '@/api/account';
+import { useChangePassword, useConfirmMfa, useEnrollMfa, useMfaStatus, useResetMfa } from '@/api/account';
 import { describeError, fieldErrors, isApiError } from '@/api/errors';
 import { useNavigate } from 'react-router';
 import { stashRecoveryCodes } from '@/auth/recovery-codes';
 import { NEW_PASSWORD_HINT, newPasswordError } from '@/auth/password-policy';
 import { useEndLocalSession, useIdentity } from '@/auth/session';
+import { otpauthUri, QrCode } from './qr-code';
 import { APP_NAME } from '@/layout/Logo';
 import { Badge } from '@/design-system/badge';
 import { Button } from '@/design-system/button';
@@ -20,24 +21,37 @@ function groups(secret: string) {
   return secret.replace(/\s+/g, '').match(/.{1,4}/g)?.join(' ') ?? secret;
 }
 
-/** TOTP enrollment: password → secret → 6-digit confirmation → recovery codes (public page) → sign in again. */
-function EnrollDialog({ onClose }: { onClose: () => void }) {
+/**
+ * TOTP enrollment: password → secret → 6-digit confirmation → recovery codes (public page) → sign in again.
+ * `reset` (contract 0.15.0) replaces an enrolled authenticator: the first step also asks for a current code or an
+ * unused recovery code, and the old authenticator keeps working until the new key is confirmed.
+ */
+function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?: boolean }) {
   const identity = useIdentity();
   const enroll = useEnrollMfa();
+  const replace = useResetMfa();
   const confirm = useConfirmMfa();
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: 'password' });
   const [password, setPassword] = useState('');
+  const [current, setCurrent] = useState('');
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const starting = reset ? replace.isPending : enroll.isPending;
+  const uri = step.kind === 'code' ? otpauthUri(step.secret, APP_NAME, identity.name) : '';
 
   const submitPassword = () => {
     if (!password) return setError('Enter your current password.');
+    const proof = current.trim();
+    if (reset && !proof) return setError('Enter a code from your current authenticator app, or one of your recovery codes.');
     setError(null);
-    enroll.mutate(password, {
-      onSuccess: (e) => { setPassword(''); setStep({ kind: 'code', secret: e.secret, expiresAt: e.expiresAt }); },
-      onError: (e) => setError(isApiError(e, 'unauthenticated') || isApiError(e, 'forbidden') ? 'The password is incorrect.' : describeError(e).message),
-    });
+    const onSuccess = (e: { secret: string; expiresAt: number }) => { setPassword(''); setCurrent(''); setStep({ kind: 'code', secret: e.secret, expiresAt: e.expiresAt }); };
+    const onError = (e: unknown) => {
+      if (isApiError(e) && e.code === 'INVALID_FACTOR') return setError('That code was not accepted. Use the current code from your authenticator app, or an unused recovery code.');
+      setError(isApiError(e, 'unauthenticated') || isApiError(e, 'forbidden') ? 'The password is incorrect.' : describeError(e).message);
+    };
+    if (reset) replace.mutate({ password, otp: proof }, { onSuccess, onError });
+    else enroll.mutate(password, { onSuccess, onError });
   };
   const submitCode = () => {
     if (!/^\d{6}$/.test(otp)) return setError('Enter the 6-digit code shown in your authenticator app.');
@@ -52,27 +66,47 @@ function EnrollDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent
-        title="Set up two-factor authentication"
-        description={step.kind === 'password' ? 'Confirm your password to begin.' : 'Add the key to an authenticator app, then enter the code it shows. You will be signed out everywhere and shown recovery codes.'}
+        title={reset ? 'Reset two-factor authentication' : 'Set up two-factor authentication'}
+        description={
+          step.kind === 'password'
+            ? reset
+              ? 'Confirm your password and your current authenticator. If you lost your phone, use one of your recovery codes instead. Your current authenticator keeps working until you finish.'
+              : 'Confirm your password to begin.'
+            : reset
+              ? 'Scan the new QR code with your authenticator app, then enter the code it shows. Your old key and recovery codes will stop working, you will be signed out everywhere and shown new recovery codes.'
+              : 'Scan the QR code with an authenticator app, then enter the code it shows. You will be signed out everywhere and shown recovery codes.'
+        }
         footer={
-          step.kind === 'password' ? <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={enroll.isPending}>Continue</Button></>
+          step.kind === 'password' ? <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={starting}>Continue</Button></>
           : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={confirm.isPending}>Verify</Button></>
         }
       >
         <form id="mfa-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (step.kind === 'password') submitPassword(); else submitCode(); }}>
           {error ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
           {step.kind === 'password' ? (
-            <Field label="Current password">{(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />}</Field>
+            <>
+              <Field label="Current password">{(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />}</Field>
+              {reset ? (
+                <Field label="Current code or recovery code" hint="The 6-digit code from your authenticator app. A recovery code is used up.">
+                  {(p) => <Input {...p} autoComplete="one-time-code" autoCapitalize="off" spellCheck={false} maxLength={80} value={current} onChange={(e) => setCurrent(e.target.value)} className="font-mono" />}
+                </Field>
+              ) : null}
+            </>
           ) : (
             <>
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3">
-                <span className="text-sm text-muted">Setup key (time-based, 6 digits)</span>
+              <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-surface-2 p-3 text-center">
+                <span className="text-sm">Scan this QR code with Google Authenticator, Microsoft Authenticator or another authenticator app.</span>
+                <QrCode value={uri} label="QR code for your authenticator app" />
+                <span className="text-xs text-muted">The code expires {new Date(step.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</span>
+              </div>
+              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <span className="text-sm text-muted">Can't scan? Enter this setup key in the app instead (time-based, 6 digits):</span>
                 <code className="break-all font-mono text-base tracking-wider">{groups(step.secret)}</code>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => void navigator.clipboard?.writeText(step.secret).then(() => toast.success('Key copied'), () => toast.error('Could not copy'))}><Copy aria-hidden="true" /> Copy key</Button>
-                  <a className="inline-flex h-8 items-center rounded-md px-2 text-sm font-medium text-accent hover:underline" href={`otpauth://totp/${encodeURIComponent(`${APP_NAME}:${identity.name}`)}?secret=${encodeURIComponent(step.secret)}&issuer=${encodeURIComponent(APP_NAME)}&digits=6&period=30`}>Open in authenticator app</a>
+                  {/* On a phone, this opens the authenticator app directly. */}
+                  <a className="inline-flex h-8 items-center rounded-md px-2 text-sm font-medium text-accent hover:underline" href={uri}>Open in authenticator app</a>
                 </div>
-                <span className="text-xs text-muted">The key expires {new Date(step.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</span>
               </div>
               <Field label="6-digit code">{(p) => <Input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} autoFocus className="font-mono tracking-[0.3em]" />}</Field>
             </>
@@ -175,7 +209,7 @@ export function SecuritySection() {
 
 function MfaRow() {
   const status = useMfaStatus();
-  const [enrolling, setEnrolling] = useState(false);
+  const [dialog, setDialog] = useState<'setup' | 'reset' | null>(null);
   if (status.isPending) return <div className="p-4"><Skeleton className="h-10" /></div>;
   if (status.isError) return <ErrorState compact error={status.error} onRetry={() => void status.refetch()} />;
   const s = status.data;
@@ -185,11 +219,11 @@ function MfaRow() {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 font-medium">Two-factor authentication {s.enrolled ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}</div>
         <p className="text-sm text-muted">
-          {s.enrolled ? `${s.recoveryCodesRemaining} recovery code${s.recoveryCodesRemaining === 1 ? '' : 's'} left.${s.recoveryCodesRemaining <= 2 ? ' Ask an administrator to reset your factor if you run out.' : ''}` : 'Require a code from an authenticator app when you sign in.'}
+          {s.enrolled ? `${s.recoveryCodesRemaining} recovery code${s.recoveryCodesRemaining === 1 ? '' : 's'} left.${s.recoveryCodesRemaining <= 2 ? ' Reset two-factor to get new recovery codes.' : ''} Reset it to move to a new phone or authenticator app.` : 'Require a code from an authenticator app when you sign in.'}
         </p>
       </div>
-      {s.enrolled ? null : <Button variant="primary" onClick={() => setEnrolling(true)}>Set up</Button>}
-      {enrolling ? <EnrollDialog onClose={() => setEnrolling(false)} /> : null}
+      {s.enrolled ? <Button onClick={() => setDialog('reset')}>Reset two-factor</Button> : <Button variant="primary" onClick={() => setDialog('setup')}>Set up</Button>}
+      {dialog ? <EnrollDialog reset={dialog === 'reset'} onClose={() => setDialog(null)} /> : null}
     </div>
   );
 }

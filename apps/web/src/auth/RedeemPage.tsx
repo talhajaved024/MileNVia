@@ -38,7 +38,7 @@ export function RedeemPage() {
     redeem.mutate({ token, password }, { onSuccess: () => navigate('/login?redeemed=1', { replace: true }) });
   };
   const error = redeem.error;
-  const message = !error ? null : isApiError(error) && (error.code === 'INVALID_TOKEN' || error.kind === 'not_found') ? 'This link has expired or was already used. Ask an administrator for a new one.' : describeError(error).message;
+  const message = !error ? null : isApiError(error) && (error.code === 'INVALID_TOKEN' || error.kind === 'not_found') ? 'This link has expired or was already used. Request a new one with "Forgot password?" on the sign-in page, or ask an administrator.' : describeError(error).message;
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-10">

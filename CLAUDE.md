@@ -32,7 +32,7 @@ frontend performance.
   and `docs/backend/status.md` with the versions recorded in `docs/frontend/handoff-requests.md`; regenerate nothing
   (Codex owns generation), run `npm run typecheck`, and record resolved/new requests before building.
 - Communicate through repository artifacts only: `docs/frontend/handoff-requests.md` for API gaps.
-- Never `git reset --hard`, force-push, or overwrite another agent's work. Commit only when asked.
+- Never `git reset --hard`, force-push, or overwrite another agent's work. Never commit or push (owner rule, 2026-12-11): the human owner always commits and pushes. Leave changes uncommitted and list the changed files.
 
 ## Integration rules
 

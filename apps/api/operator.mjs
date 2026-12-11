@@ -57,9 +57,13 @@ if (command === "restore") {
         if (!u) throw Error("Active account required");
         const key = randomBytes(20),
           codes = Array.from({ length: 8 }, () => token());
+        // Also the recovery path for a lost authenticator: any previous factor, its recovery codes and a pending
+        // self-service enrolment are replaced.
         transaction(db, () => {
+          db.prepare("DELETE FROM recovery_codes WHERE user_id=?").run(u.id);
+          db.prepare("DELETE FROM pending_mfa WHERE user_id=?").run(u.id);
           db.prepare(
-            "INSERT INTO mfa_credentials(user_id,secret) VALUES(?,?)",
+            "INSERT OR REPLACE INTO mfa_credentials(user_id,secret) VALUES(?,?)",
           ).run(u.id, seal(key, secret));
           for (const code of codes)
             db.prepare(
@@ -75,6 +79,29 @@ if (command === "restore") {
           base32(key),
         );
         console.log("Single-use recovery codes\n" + codes.join("\n"));
+      } else if (command === "reset-mfa") {
+        // Lost authenticator and recovery codes: remove the factor so the person signs in with the password alone
+        // and sets two-factor up again in Settings. The production CEO cannot sign in without a factor: use
+        // enroll-mfa for that account instead.
+        if (!arg) throw Error("Email required");
+        const u = db
+          .prepare("SELECT id,role FROM users WHERE email=? AND active=1")
+          .get(arg.trim().toLowerCase());
+        if (!u) throw Error("Active account required");
+        if (u.role === "ceo" && process.env.NODE_ENV === "production")
+          throw Error("The CEO needs a factor in production: use enroll-mfa");
+        transaction(db, () => {
+          db.prepare("DELETE FROM mfa_credentials WHERE user_id=?").run(u.id);
+          db.prepare("DELETE FROM recovery_codes WHERE user_id=?").run(u.id);
+          db.prepare("DELETE FROM pending_mfa WHERE user_id=?").run(u.id);
+          db.prepare("DELETE FROM sessions WHERE user_id=?").run(u.id);
+          db.prepare(
+            "INSERT INTO audit_logs(actor_id,action,target,request_id,occurred_at) SELECT id,'resetMfa',public_id,'local-operator',? FROM users WHERE id=?",
+          ).run(Date.now(), u.id);
+        });
+        console.log(
+          "Two-factor removed. The person can set it up again in Settings.",
+        );
       } else if (command === "rotate-secret") {
         if (!process.env.SESSION_SECRET || !process.env.NEW_SESSION_SECRET_FILE)
           throw Error("Set SESSION_SECRET and NEW_SESSION_SECRET_FILE");
@@ -122,7 +149,7 @@ if (command === "restore") {
         });
       } else
         throw Error(
-          "Commands: init, upgrade, bootstrap, enroll-mfa, verify, backup, restore, revoke-sessions, rotate-secret",
+          "Commands: init, upgrade, bootstrap, enroll-mfa, reset-mfa, verify, backup, restore, revoke-sessions, rotate-secret",
         );
     } finally {
       db.close();

@@ -357,6 +357,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{user}/mfa-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description CEO removes another active person's two-factor authentication, for example after a lost phone, so they sign in with their password and set it up again in Settings. Requires the CEO's own password. Deletes the person's authenticator, recovery codes and pending setup, ends their sessions, increments the user version and notifies them by email when mail is configured. 403 FORBIDDEN for a wrong password or a non-CEO; 409 NOT_ENROLLED, INACTIVE, STALE_VERSION; 409 CEO_FACTOR for a CEO account (CEOs reset their own in Settings, or the operator runs enroll-mfa) and for the caller's own account. */
+        post: operations["resetUserFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/redeem": {
         parameters: {
             query?: never;
@@ -367,6 +384,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Public, with the pre-sign-in CSRF token (GET /auth/csrf). If the email belongs to an active account, a one-hour single-use password-reset link is emailed to it, replacing any earlier unused reset link. The answer is the same 200 {ok: true} whether or not the email is registered, so the form cannot be used to discover accounts. No email is sent when mail delivery is not configured. 429 after 10 requests per address in 15 minutes; at most 3 emails per account per hour (further requests are answered normally and send nothing). Redeem the link with POST /auth/redeem. Two-factor is unchanged: an enrolled account still needs its code to sign in. */
+        post: operations["forgotPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1104,7 +1138,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Confirms a pending key from POST /auth/mfa/enroll or POST /auth/mfa/reset with a code from it (the current, previous or next 30-second step). Stores the factor, replacing any previous factor and its recovery codes, returns eight new recovery codes and ends every session of the account. */
         post: operations["confirmFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts replacing the caller's authenticator. Requires the password and proof of the current factor: a code from the current authenticator app or an unused recovery code (consumed). Returns a new pending key; the current authenticator and recovery codes keep working until POST /auth/mfa/confirm succeeds with a code from the new key, which replaces the factor, issues eight new recovery codes and ends every session. 403 FORBIDDEN for a wrong password, 403 INVALID_FACTOR for a wrong code, 409 NOT_ENROLLED when no factor is set up, 429 after 3 wrong codes in 15 minutes. */
+        post: operations["resetFactor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1476,6 +1528,8 @@ export interface components {
             specialty: components["schemas"]["Specialty"];
             domain: components["schemas"]["AccountDomain"];
             canResendInvite?: boolean;
+            /** @description Whether the person has two-factor authentication set up (always present from 0.16.0). */
+            mfaEnrolled?: boolean;
         };
         UserPage: {
             items: components["schemas"]["User"][];
@@ -3047,6 +3101,48 @@ export interface operations {
             };
         };
     };
+    resetUserFactor: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     redeem: {
         parameters: {
             query?: never;
@@ -3061,6 +3157,43 @@ export interface operations {
                 "application/json": {
                     token: string;
                     password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
                 };
             };
         };
@@ -5233,6 +5366,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resetFactor: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                    otp: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrollment"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */

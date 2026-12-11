@@ -47,6 +47,18 @@ test("Gmail SMTP uses TLS, the dedicated sender and one recipient", async (t) =>
   assert.match(message.subject, /reset/i);
   assert.match(message.text, /password reset/);
   assert.ok(message.text.includes(link));
+  await send("member@example.test", link, "forgot");
+  assert.match(message.subject, /reset/i);
+  assert.match(message.text, /from the sign-in page/);
+  assert.match(message.text, /ignore this email/);
+  assert.ok(message.text.includes(link));
+  await send(
+    "member@example.test",
+    "https://pm.example.test/login",
+    "factor-reset",
+  );
+  assert.match(message.subject, /two-factor/i);
+  assert.match(message.text, /set it up again/);
 });
 
 test("CEO invites and resends use the persisted mailbox and redeem only the newest link", async (t) => {

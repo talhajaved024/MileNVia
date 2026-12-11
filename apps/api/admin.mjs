@@ -20,14 +20,16 @@ export function admin({
   now,
   transaction,
   db,
+  verifiedHash,
 }) {
   const userSelect =
-    "SELECT id,public_id,name,active,role,domain,specialty,version,(active=0 AND password_hash='invited') pending FROM users WHERE 1";
+    "SELECT id,public_id,name,active,role,domain,specialty,version,(active=0 AND password_hash='invited') pending,EXISTS(SELECT 1 FROM mfa_credentials m WHERE m.user_id=users.id) mfa FROM users WHERE 1";
   const userDto = (u) => ({
     id: u.public_id,
     name: u.name,
     active: !!u.active,
     canResendInvite: !!u.pending,
+    mfaEnrolled: !!u.mfa,
     role: u.role,
     domain: u.domain,
     specialty: u.specialty,
@@ -60,6 +62,13 @@ export function admin({
       return preferences();
     });
   if (!ceo) fail(403, "FORBIDDEN");
+  if (
+    op === "resetUserFactor" &&
+    (!verifiedHash ||
+      sql("SELECT password_hash FROM users WHERE id=?").get(actor.id)
+        .password_hash !== verifiedHash)
+  )
+    fail(403, "FORBIDDEN");
   if (op === "users") {
     const domain = query.domain;
     return page(
@@ -105,6 +114,26 @@ export function admin({
     }
     const u = one(userSelect + " AND public_id=$id", { id: params.user });
     if (u.version !== body.expectedVersion) fail(409, "STALE_VERSION");
+    if (op === "resetUserFactor") {
+      // CEOs keep their factor (production requires it to sign in): they reset their own in Settings, or the
+      // operator runs enroll-mfa. The person signs in with their password and sets two-factor up again.
+      if (u.id === actor.id || u.role === "ceo") fail(409, "CEO_FACTOR");
+      if (!u.active) fail(409, "INACTIVE");
+      if (!u.mfa) fail(409, "NOT_ENROLLED");
+      for (const table of ["mfa_credentials", "recovery_codes", "pending_mfa"])
+        sql(`DELETE FROM ${table} WHERE user_id=?`).run(u.id);
+      sql("DELETE FROM sessions WHERE user_id=?").run(u.id);
+      sql("UPDATE users SET version=version+1,updated_at=? WHERE id=?").run(
+        now,
+        u.id,
+      );
+      audit(u.public_id);
+      const { email } = sql("SELECT email FROM users WHERE id=?").get(u.id);
+      return {
+        ...userDto(one(userSelect + " AND public_id=$id", { id: params.user })),
+        email,
+      };
+    }
     if (op === "resendInvite" || op === "resetToken") {
       if (op === "resendInvite" && !u.pending) fail(409, "INVITE_NOT_PENDING");
       if (op === "resetToken" && !u.active) fail(409, "INACTIVE");

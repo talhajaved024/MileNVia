@@ -137,6 +137,7 @@ export function LoginPage() {
                   <Field label="Password" error={fieldErrors.password}>
                     {(p) => <Input {...p} type="password" name="password" autoComplete="current-password" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} />}
                   </Field>
+                  <Link to="/forgot-password" state={{ email: email.trim() }} className="-mt-2 self-end text-sm font-medium text-accent underline-offset-2 hover:underline">Forgot password?</Link>
                   <Button type="submit" variant="primary" className="glass-button mt-2 w-full" loading={login.isPending}>
                     {login.isPending ? 'Signing in…' : 'Sign in'}
                   </Button>

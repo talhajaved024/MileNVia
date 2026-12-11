@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { database } from "../database.ts";
 import { seed } from "../accounts.mjs";
 import { domain } from "../domain.mjs";
 import { hash, token } from "../security.ts";
-import { unseal, totp } from "../mfa.ts";
+import { seal, unseal, totp } from "../mfa.ts";
 
 test("all six software roles exercise each authenticated software operation at its domain policy boundary", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pm-matrix-")),
@@ -303,6 +303,15 @@ test("all six software roles exercise each authenticated software operation at i
         Math.floor(Date.now() / 30000),
       );
     });
+    const resetProof = {};
+    check("resetFactor", true, {}, resetProof, factorContext, () => {
+      const key = randomBytes(20);
+      db.prepare("INSERT INTO mfa_credentials VALUES(?,?,-1)").run(
+        self.id,
+        seal(key, secret),
+      );
+      resetProof.otp = totp(key, Math.floor(Date.now() / 30000));
+    });
     const notification = db
       .prepare(
         "SELECT public_id FROM notifications WHERE recipient_id=? ORDER BY id LIMIT 1",
@@ -330,6 +339,11 @@ test("all six software roles exercise each authenticated software operation at i
     });
     for (const op of ["resetToken", "deactivate", "changeRole"])
       check(op, chief, { user: spare }, { ...v, role: "senior" });
+    check("resetUserFactor", chief, { user: spare }, v, factorContext, () => {
+      db.prepare(
+        "INSERT INTO mfa_credentials SELECT id,'sealed',-1 FROM users WHERE public_id=?",
+      ).run(spare);
+    });
     check(
       "changeSpecialty",
       chief,

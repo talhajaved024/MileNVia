@@ -19,6 +19,7 @@ export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage />, errorElement: <RouteError /> },
   { path: '/mfa/recovery-codes', errorElement: <RouteError />, lazy: async () => ({ Component: (await import('@/auth/RecoveryCodesPage')).RecoveryCodesPage }) },
   { path: '/redeem', errorElement: <RouteError />, lazy: async () => ({ Component: (await import('@/auth/RedeemPage')).RedeemPage }) },
+  { path: '/forgot-password', errorElement: <RouteError />, lazy: async () => ({ Component: (await import('@/auth/ForgotPasswordPage')).ForgotPasswordPage }) },
   {
     element: <RequireAuth />,
     errorElement: <RouteError />,
