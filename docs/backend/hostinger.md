@@ -37,7 +37,9 @@ loopback listener, so installing or updating it never touches the other apps.
 4. Within about two minutes the VPS timer sees the new `production` commit and runs `/usr/local/sbin/milenvia-update`:
    it builds both images while the old containers keep serving, stops the API, snapshots SQLite and uploads to
    `/backups/pre-<sha>-<time>`, applies database migrations, starts the new containers and checks API readiness and
-   the page. Expect a few seconds of outage. Signed-in users stay signed in.
+   the page. Expect a few seconds of outage. Signed-in users stay signed in: sessions live in the database and the
+   `SESSION_SECRET` does not change. Open tabs notice the new build within five minutes (or when the tab is shown
+   again) and offer **Reload** in an "mile&via was updated" banner.
 5. `/opt/milenvia/.update-status` reads `live <sha>` after a healthy rollout, or `attempt <sha>` after a failure. A
    failed revision is not retried automatically and the previous containers' data is in the pre-upgrade snapshot:
    read the update log (Operations below), then push a fix (a newer commit deploys) or run `milenvia-update --retry`.
@@ -276,6 +278,7 @@ Commands that use `"${pm[@]}"` need the `cd` and `pm=(…)` lines from step 7a f
 | Retry a failed revision | `/usr/local/sbin/milenvia-update --retry` |
 | Pause deployments | `systemctl stop milenvia-update.timer` (start it again to resume) |
 | Restart the app | `"${pm[@]}" restart api edge` |
+| Sign everyone out (security incident only, never for a normal deployment) | `"${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs revoke-sessions` (the API may stay running) |
 | Backup now | `systemctl start milenvia-backup.service` |
 | List backups | `docker run --rm -v milenvia_backups:/b alpine ls -1 /b` |
 | Change a Gmail setting | `nano /opt/milenvia/.env`, then `"${pm[@]}" up -d --no-build --force-recreate api` |

@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
 import { useLiveState, useLiveUpdates } from '@/api/live';
+import { UpdateBanner, useAppUpdate } from '@/app/app-update';
 import { usePreferences } from '@/app/preferences';
 import { useAccess } from '@/auth/access';
 import { useIdentity, useSession } from '@/auth/session';
@@ -30,6 +31,7 @@ function useAdoptServerPreferences() {
 export function AppShell() {
   const { sidebarCollapsed, update } = usePreferences();
   const isLaptop = useMediaQuery(MQ.laptop);
+  const newBuild = useAppUpdate();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Contract 0.9.0: dashboard and search are software-department features. 0.14.0: notifications and the live stream
@@ -90,6 +92,7 @@ export function AppShell() {
           {software || marketing ? <NotificationsMenu software={software} marketingUserId={marketing ? userId : null} /> : null}
           <UserMenu />
         </header>
+        <UpdateBanner build={newBuild} />
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-16 focus:outline-none md:pb-0">
           <Outlet />
         </main>

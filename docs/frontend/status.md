@@ -4,6 +4,17 @@ Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.16.0** 
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
+> **2026-12-11, "app was updated" banner (no contract change):** every production build gets an id, compiled in as
+> `__APP_BUILD__` and written to `/version.json` (Caddy serves it `no-cache`; the client fetches it `no-store`). Signed-in
+> tabs check it on start, every five minutes, when the tab becomes visible and when the network returns; a different
+> id shows a polite status banner under the header: "mile&via was updated. Reload to get the latest version. You stay
+> signed in". **Later** hides it until a newer build appears. Deployments never sign anyone out (owner decision
+> 2026-12-11: sessions survive restarts; `revoke-sessions` stays for security incidents). Errors, offline, 404 and the
+> dev server are ignored. `app-update.test.tsx` (4: same build, errors, new build on visibility, Later then a newer
+> build via the timer; axe clean); `update.spec.ts` simulates a deployment in the browser and checks the session
+> survives the reload. Web `test` 183/183, `typecheck`, `lint`, `bundle:report` 188.7 KB PASS. Playwright PASS
+> 65/65 with no retries (`npm run test:browser`).
+>
 > **2026-12-11, two-factor QR code (no contract change):** setup and reset show a QR code of the standard
 > `otpauth://totp/…` key URI first; the typed key, Copy key and *Open in authenticator app* stay below for devices
 > that cannot scan. The code is drawn locally as SVG from the `uqr` 0.1.3 module grid (MIT, no dependencies, only in
