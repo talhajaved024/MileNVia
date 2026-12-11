@@ -31,6 +31,9 @@ describe('safeNext (post-login redirect)', () => {
     ['//evil.example', '/'],
     ['/\\evil.example', '/'],
     ['javascript:alert(1)', '/'],
+    ['/\t/evil.example', '/'],
+    ['/\n/evil.example', '/'],
+    ['/%09/evil.example', '/%09/evil.example'],
   ])('%s -> %s', (raw, expected) => expect(safeNext(raw)).toBe(expected));
 });
 

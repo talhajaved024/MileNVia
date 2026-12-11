@@ -764,7 +764,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description On replacement an open stream emits session.replaced then closes. Reconnects using a replaced session receive HTTP 401. */
+        /** @description One stream per tab for the caller's departments. Software accounts receive task.changed {taskId}; marketing accounts receive marketing.changed {brandId, taskId|null} for brands and tasks they can see or were notified about; the CEO receives both. A marketing account receives no software events and a software account no marketing events. On replacement an open stream emits session.replaced then closes. Reconnects using a replaced session receive HTTP 401. */
         get: operations["events"];
         put?: never;
         post?: never;
@@ -1266,6 +1266,39 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["resendInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/marketing/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Marketing department inbox (CEO and marketing roles). Software accounts receive 403. Items whose task or brand the caller can no longer see are omitted; a deleted task keeps its notification without a taskId. */
+        get: operations["marketingNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/marketing/notifications/{notification}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["marketingReadNotification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1833,13 +1866,44 @@ export interface components {
         InvitationDelivery: {
             /** Format: uuid */
             id: string;
-            token: string;
+            /** @description Present only when delivery is unconfirmed or manual, so the link can be shared by hand. Omitted once Gmail accepted the email. */
+            token?: string;
             expiresAt: number;
             /**
              * @description Gmail accepted the message, delivery could not be confirmed, or mail is unconfigured.
              * @enum {string}
              */
             delivery: "accepted" | "unconfirmed" | "manual";
+        };
+        MarketingNotification: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "task_created" | "task_assigned" | "status_changed" | "task_updated" | "task_deleted" | "brand_assigned";
+            /** @description Current display name of the user who made the change. */
+            actorName: string;
+            createdAt: number;
+            read: boolean;
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            /**
+             * Format: uuid
+             * @description Null for brand events and deleted tasks.
+             */
+            taskId: string | null;
+            taskCode: string | null;
+            taskTitle: string | null;
+            /**
+             * @description The new status, for status_changed; otherwise null.
+             * @enum {string|null}
+             */
+            status: "planned" | "in_progress" | "in_review" | "blocked" | "on_hold" | "completed" | "cancelled" | null;
+        };
+        MarketingNotificationPage: {
+            items: components["schemas"]["MarketingNotification"][];
+            nextCursor: string | null;
+            hasMore: boolean;
         };
     };
     responses: never;
@@ -1968,7 +2032,7 @@ export interface operations {
                     "application/json": components["schemas"]["Identity"];
                 };
             };
-            /** @description UNAUTHENTICATED for credential failure. MFA_REQUIRED after a correct password when the enrolled second factor is missing. Repeat login with otp or a recovery code. */
+            /** @description UNAUTHENTICATED for credential failure. MFA_REQUIRED after a correct password when the enrolled second factor is missing. INVALID_FACTOR after a correct password when the code or recovery code is wrong or already used. Repeat login with otp or a recovery code. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5783,6 +5847,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationDelivery"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    marketingNotifications: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingNotificationPage"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    marketingReadNotification: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                notification: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */

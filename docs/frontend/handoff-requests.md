@@ -3,8 +3,12 @@
 Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
 browser behavior. Severity: Critical / High / Medium / Low.
 
-Contract observed: `packages/contracts/openapi.yaml` **0.13.0** (sha256 `5b613180090f48d8…`; generated types
-`bf2afd106d673b50…`, 100 operations; contract commit `e176b2b`, backend `b47a6c3`), 2026-12-10. Dated "Sync check" sections below record each earlier contract as it was observed.
+Contract observed: `packages/contracts/openapi.yaml` **0.14.0** (sha256 `18bdbb01c2f0dec2…` LF; generated types
+`67791f17e50b87f1…`, 102 operations), 2026-12-11: marketing notifications and the department-scoped `/events` stream (BE-MKT-04),
+`INVALID_FACTOR` on login (BE-AUTH-06). 0.13.1 (sha256 `43aa77b86a5e4a51…`) earlier the same day. 0.13.1 was made by Claude Code while Codex is unavailable
+(owner decision): `InvitationDelivery.token` is optional and omitted after Gmail accepted the email, and the production
+session cookie is `__Host-pm_session`. See `docs/backend/status.md` BE-SEC-01. Previous: 0.13.0 (sha256
+`5b613180090f48d8…`; generated types `bf2afd106d673b50…`; contract commit `e176b2b`, backend `b47a6c3`), 2026-12-10. Dated "Sync check" sections below record each earlier contract as it was observed.
 The verification notes in the next sentence describe the 0.6.0 baseline run. Git SHA: none (no commits). Runtime checks ran against `apps/api/dev.mjs` restarted
 from the current repository on a **fresh** database created with Codex's seeding workflow
 (`PM_DEV_DIR=<scratch> PM_E2E_CREDENTIALS=<scratch>/credentials.json node apps/api/dev.mjs`), through the Vite proxy.

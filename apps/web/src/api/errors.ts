@@ -130,6 +130,7 @@ const CODE_COPY: Record<string, { title: string; message: string }> = {
   INVALID_MULTIPART: { title: 'File not accepted', message: 'The upload was not in the expected format. Choose the file again.' },
   INVALID_INTERVAL: { title: 'Check the dates', message: 'The end must be after the start.' },
   INVALID_EDGE: { title: 'Invalid workflow', message: 'A transition references a column that does not exist.' },
+  TASK_IN_REVIEW: { title: 'Task is in review', message: 'The assignee cannot change while the task waits for review. Approve it or send it back first.' },
   INVALID_REVIEWER: { title: 'Reviewer not allowed', message: 'Choose a project member who can review this work (not the assignee).' },
   INVALID_TIMEZONE: { title: 'Unknown timezone', message: 'Choose a timezone from the list.' },
   REASON_REQUIRED: { title: 'Reason required', message: 'Add a short reason for this change.' },

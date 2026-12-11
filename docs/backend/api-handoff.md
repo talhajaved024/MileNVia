@@ -1,4 +1,13 @@
-# API handoff 0.13.0
+# API handoff 0.13.0 (patched to 0.13.1, then 0.14.0)
+
+0.14.0 (2026-12-11, Claude Code): `GET /marketing/notifications` and `POST /marketing/notifications/{id}/read` (marketing
+inbox, 403 for software accounts). `GET /events` also serves marketing accounts, with `marketing.changed {brandId,
+taskId|null}`; each department receives only its own events. Login answers `401 INVALID_FACTOR` for a wrong second
+factor after a correct password. See `docs/backend/status.md` BE-MKT-04 and BE-AUTH-06.
+
+0.13.1 (2026-12-11, Claude Code): `InvitationDelivery.token` is present only when `delivery` is `unconfirmed` or
+`manual`. Production cookies are `__Host-pm_session` and `__Host-pm_pre`. A task in review keeps its assignee
+(`409 TASK_IN_REVIEW`). See `docs/backend/status.md` BE-SEC-01.
 
 Use packages/contracts/openapi.yaml as the canonical contract. JSON syntax is valid YAML. Import paths and components from @pm/contracts. Run npm run contracts to regenerate and npm run contracts:check to detect drift. Contract commit `e176b2bac84b215dffc097cdf474183263dd6c2a` is on the local branch `backend/gmail-invitations`. The contract SHA-256 is `5b613180090f48d8792709b5fff4983a1f25c04b91e3b0714b4cac09a1b0b0ef` (LF).
 

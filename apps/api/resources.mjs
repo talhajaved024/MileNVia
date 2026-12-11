@@ -22,6 +22,7 @@ export function extras(c) {
     transaction,
     db,
     taskScope,
+    work,
     hasProject,
     bindings,
   } = c;
@@ -45,12 +46,16 @@ export function extras(c) {
   }
   if (op === "upload") {
     if (t.archived) fail(409, "ARCHIVED");
+    // Attaching files is task work: the same people who may edit the task (canEdit).
+    if (!work(t)) fail(403, "FORBIDDEN");
     return transaction(db, () => {
       const { key, name, size, digest } = ctx.file;
-      const quota = sql(
-        "SELECT coalesce(sum(size_bytes),0) bytes FROM attachments",
-      ).get().bytes;
-      if (quota + size > 1073741824) fail(413, "STORAGE_LIMIT");
+      const { bytes: quota, mine } = sql(
+        "SELECT coalesce(sum(size_bytes),0) bytes,coalesce(sum(size_bytes) FILTER(WHERE uploaded_by=?),0) mine FROM attachments",
+      ).get(actor.id);
+      // 1 GiB in all, and at most a quarter of it per person, so one account cannot fill the store for everyone.
+      if (quota + size > 1073741824 || mine + size > 268435456)
+        fail(413, "STORAGE_LIMIT");
       const id = randomUUID();
       sql(
         "INSERT INTO attachments(public_id,task_id,uploaded_by,object_key,original_name,size_bytes,sha256,created_at) VALUES(?,?,?,?,?,?,?,?)",
@@ -71,10 +76,15 @@ export function extras(c) {
   if (["backup", "exportCsv"].includes(op)) {
     if (op === "backup" && !ceo) fail(403, "FORBIDDEN");
     return transaction(db, () => {
+      const open = sql(
+        "SELECT count(*) FILTER(WHERE state IN('queued','running') AND type='csv') queued,count(*) FILTER(WHERE requester_id=? AND type='csv' AND expires_at>?) mine,count(*) FILTER(WHERE type='backup' AND (state IN('queued','running') OR created_at>?)) backups FROM jobs",
+      ).get(actor.id, now, now - 600000);
+      // Exports share 10 queue slots, and each person keeps at most 20 unexpired results (each lives one hour),
+      // so one account cannot fill the disk. Backups have their own lane: one at a time, at most one per 10 minutes.
       if (
-        sql(
-          "SELECT count(*) n FROM jobs WHERE state IN('queued','running')",
-        ).get().n >= 10
+        op === "backup"
+          ? open.backups > 0
+          : open.queued >= 10 || open.mine >= 20
       )
         fail(429, "JOB_LIMIT");
       const id = randomUUID(),

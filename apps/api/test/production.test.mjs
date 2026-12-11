@@ -87,7 +87,7 @@ test(
       }
       const session = res.headers
         .getSetCookie()
-        .find((x) => x.startsWith("pm_session="));
+        .find((x) => x.startsWith("__Host-pm_session="));
       assert.match(session, /; Secure/i);
       return {
         cookie: session.split(";")[0],

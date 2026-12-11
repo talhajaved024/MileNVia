@@ -13,6 +13,10 @@ frontend performance.
 |---|---|
 | `apps/web/**`, `tests/e2e/**`, `docs/frontend/**`, `CLAUDE.md` | `apps/api/**`, `db/**`, `packages/contracts/**`, `infra/**`, `scripts/**` (root), `docs/backend/**`, `AGENTS.md`, `compose.yaml`, root `package.json`, root lockfile, CI, `.env.example`, root README |
 
+- **Whole-app ownership while Codex is unavailable (owner decision, 2026-12-11):** Codex is out of its usage limit for the
+  week, so the human owner put Claude Code in charge of the whole application, including `apps/api/**`, `db/**` and
+  `docs/backend/**`. Keep Codex's conventions (Prettier, `npm test` at the root, contract-first changes) and record each
+  backend change in `docs/backend/status.md` so Codex can pick it up.
 - **Production deployment (owner decision, 2026-12-10):** the human owner put Claude Code in charge of the whole app's
   production deployment to the shared Hostinger VPS (`https://pm.brandmatrix.net`). For that work Claude Code also writes
   `infra/**`, `compose.yaml`, `.github/workflows/**` and `docs/backend/hostinger.md`. API/database behaviour changes still

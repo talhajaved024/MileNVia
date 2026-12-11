@@ -34,6 +34,12 @@ services:
       context: .
       dockerfile: infra/web.Dockerfile
     restart: unless-stopped
+    # The only internet-facing container: read-only, no privilege gain, only the capability to bind ports 80/443.
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    tmpfs: [/tmp]
     depends_on:
       api:
         condition: service_healthy

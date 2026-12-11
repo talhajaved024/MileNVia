@@ -4,6 +4,20 @@ Owner: Claude Code · Updated 2026-12-10 · Contract `@pm/contracts` **0.13.0** 
 `e176b2b`, backend `b47a6c3`, on `backend/gmail-invitations` (frontend changes below are uncommitted). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
+> **2026-12-11, contract 0.14.0 (marketing notifications, BE-MKT-04; MFA error, BE-AUTH-06):** the bell is shown to
+> marketing accounts with their tracker inbox, which opens `/marketing?task=` (or the tracker when the task cannot be
+> opened). The CEO gets one badge for both inboxes and Software and Marketing tabs that open on the current workspace;
+> the inboxes never mix. The live stream runs for marketing accounts and `marketing.changed` refreshes marketing views
+> and the inbox. A wrong verification code is shown on the code field. `NotificationsMenu.test.tsx` (8, axe clean),
+> `session-flow.test.tsx`; web `test` 169/169, `typecheck`, `lint`, `build`, `bundle:report` 188.0 KB PASS. Playwright
+> NOT RUN (the running dev API predates these changes).
+>
+> **2026-12-11, contract 0.13.1 (security hardening, BE-SEC-01):** People shows a reset or invite link only when the
+> response carries a token (`unconfirmed` or `manual`). `TASK_IN_REVIEW` has its own error copy. `safeNext` rejects
+> control characters and backslashes and checks the resolved origin (`format.test.ts`). Production source maps are
+> `hidden` and stripped from the edge image. `typecheck`, `lint`, `test` 164/164, `build` and `bundle:report`
+> (186.4 KB) PASS. Playwright E2E NOT RUN: the running dev API predates these changes.
+
 > This is frontend evidence only. It does not establish product or deployment readiness. The spec §14 combined release
 > gate requires both owners' evidence and human approval.
 

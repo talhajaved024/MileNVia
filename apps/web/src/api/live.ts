@@ -4,6 +4,8 @@
  * - `task.changed` {taskId}: invalidate that task's views, coalesced in a short window to avoid query storms.
  * EventSource reconnects by itself and resends Last-Event-ID. If the stream closes (e.g. 429, server restart),
  * we reconnect with exponential backoff (2s → 60s) and expose `polling` so views can fall back to bounded polling.
+ * - `marketing.changed` {brandId, taskId|null} (0.14.0): a marketing brand or task the person can see changed; refresh the
+ *   marketing views and inbox (coalesced). Each department only ever receives its own events.
  * - `session.replaced` (0.13.0): another login replaced this tab's session. The stream is closed and the session is
  *   ended locally with the replacement notice, unless this tab has signed in again since the stream opened.
  */
@@ -65,13 +67,19 @@ export function useLiveUpdates(enabled = true) {
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     const pending = new Set<string>();
+    let marketingChanged = false;
     let disposed = false;
 
     const flush = () => {
       flushTimer = undefined;
       const ids = [...pending];
       pending.clear();
-      invalidateForTasks(queryClient, ids);
+      if (ids.length) invalidateForTasks(queryClient, ids);
+      if (marketingChanged) {
+        marketingChanged = false;
+        void queryClient.invalidateQueries({ queryKey: ['marketing'] });
+        void queryClient.invalidateQueries({ queryKey: qk.analytics.all() });
+      }
     };
 
     const connect = () => {
@@ -100,6 +108,10 @@ export function useLiveUpdates(enabled = true) {
         } catch {
           return;
         }
+        flushTimer ??= setTimeout(flush, COALESCE_MS);
+      });
+      source.addEventListener('marketing.changed', () => {
+        marketingChanged = true;
         flushTimer ??= setTimeout(flush, COALESCE_MS);
       });
       source.addEventListener('error', () => {

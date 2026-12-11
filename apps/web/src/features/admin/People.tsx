@@ -91,14 +91,18 @@ type OnDelivered = (result: InvitationDelivery, to: Recipient) => void;
 function deliveryFeedback(result: InvitationDelivery, to: Recipient): { toast: { title: string; message: string } } | { link: LinkView } {
   const previous = to.kind === 'invite' ? '' : ' The previous link no longer works.';
   const address = to.email ?? `the address registered for ${to.name}`;
+  // 0.13.1: the server returns the token only when the link has to be shared by hand (never after Gmail accepted it).
+  const token = result.token;
+  if (result.delivery !== 'accepted' && !token) return { toast: { title: 'Link not available', message: 'The server did not return a link to share. Create a new one.' } };
+  const invite: Invite = { id: result.id, token: token ?? '', expiresAt: result.expiresAt };
   if (to.kind === 'reset') {
     switch (result.delivery) {
       case 'accepted':
         return { toast: { title: 'Password reset email sent', message: `Gmail accepted the password reset email for ${to.name}. The link expires in one hour.${previous}` } };
       case 'unconfirmed':
-        return { link: { title: 'Email delivery not confirmed', invite: result, notice: `The password reset was created, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.` } };
+        return { link: { title: 'Email delivery not confirmed', invite, notice: `The password reset was created, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.` } };
       default:
-        return { link: { title: `Password reset link for ${to.name}`, invite: result, notice: `Email delivery is not set up on this server.${previous}` } };
+        return { link: { title: `Password reset link for ${to.name}`, invite, notice: `Email delivery is not set up on this server.${previous}` } };
     }
   }
   const resend = to.kind === 'resend';
@@ -109,12 +113,12 @@ function deliveryFeedback(result: InvitationDelivery, to: Recipient): { toast: {
       return {
         link: {
           title: 'Email delivery not confirmed',
-          invite: result,
+          invite,
           notice: `${resend ? 'A new invitation was created' : `${to.name} was registered`}, but delivery of the email to ${address} could not be confirmed.${previous} You can copy the link below and share it instead.`,
         },
       };
     default:
-      return { link: { title: resend ? `New invitation link for ${to.name}` : 'Invitation link', invite: result, notice: previous ? `Email delivery is not set up on this server.${previous}` : undefined } };
+      return { link: { title: resend ? `New invitation link for ${to.name}` : 'Invitation link', invite, notice: previous ? `Email delivery is not set up on this server.${previous}` : undefined } };
   }
 }
 

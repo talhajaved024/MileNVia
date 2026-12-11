@@ -13,7 +13,7 @@ import {
 import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { database } from "./database.ts";
+import { database, schemaMatchesMigrations } from "./database.ts";
 function digest(file) {
   if (!lstatSync(file).isFile()) throw Error("Expected regular file");
   const fd = openSync(file, "r"),
@@ -106,6 +106,8 @@ export function restore(source, destination) {
   if (digest(pending) !== expected) throw Error("Restore checksum mismatch");
   const db = database(pending, false, true);
   try {
+    if (!schemaMatchesMigrations(db))
+      throw Error("Backup schema differs from its migrations");
     verify(db);
     const manifest = JSON.stringify(
       objects(db, join(source, "uploads"), join(destination, "uploads")),

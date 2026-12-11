@@ -105,7 +105,9 @@ test("CEO invites and resends use the persisted mailbox and redeem only the newe
   const url = new URL(mailbox[1].link);
   assert.equal(url.origin, origin);
   assert.equal(url.pathname, "/redeem");
-  assert.equal(url.searchParams.get("token"), second.token);
+  // Once Gmail accepted the email, only the recipient holds the link: the CEO's response has no token.
+  assert.equal(second.token, undefined);
+  assert.match(url.searchParams.get("token"), /^[A-Za-z0-9_-]{20,}$/);
   await post(path, { expectedVersion: 1 }, 409);
   const pre = await app.inject("/api/v1/auth/csrf");
   const auth = {
@@ -121,7 +123,12 @@ test("CEO invites and resends use the persisted mailbox and redeem only the newe
     200,
     auth,
   );
-  await post("/auth/redeem", { token: second.token, password }, 400, auth);
+  await post(
+    "/auth/redeem",
+    { token: url.searchParams.get("token"), password },
+    400,
+    auth,
+  );
   await post(path, { expectedVersion: 3 }, 409);
   assert.equal(mailbox.length, 2);
   const resetPath = "/users/" + first.id + "/password-reset";
@@ -135,23 +142,25 @@ test("CEO invites and resends use the persisted mailbox and redeem only the newe
   );
   const reset = await post(resetPath, { expectedVersion: 3 });
   assert.equal(reset.delivery, "accepted");
+  assert.equal(reset.token, undefined);
   await post(resetPath, { expectedVersion: 3 }, 409);
   assert.equal(mailbox.length, 3);
+  const resetToken = new URL(mailbox[2].link).searchParams.get("token");
   assert.deepEqual(mailbox[2], {
     email: saved,
     purpose: "reset",
-    link: origin + "/redeem?token=" + reset.token,
+    link: origin + "/redeem?token=" + resetToken,
   });
   const replacementPassword = token();
   await post(
     "/auth/redeem",
-    { token: reset.token, password: replacementPassword },
+    { token: resetToken, password: replacementPassword },
     200,
     auth,
   );
   await post(
     "/auth/redeem",
-    { token: reset.token, password: replacementPassword },
+    { token: resetToken, password: replacementPassword },
     400,
     auth,
   );

@@ -4,7 +4,7 @@ import { Outlet } from 'react-router';
 import { useLiveState, useLiveUpdates } from '@/api/live';
 import { usePreferences } from '@/app/preferences';
 import { useAccess } from '@/auth/access';
-import { useSession } from '@/auth/session';
+import { useIdentity, useSession } from '@/auth/session';
 import { useSessionWatch } from '@/auth/session-watch';
 import { Kbd } from '@/design-system/kbd';
 import { Sheet } from '@/design-system/sheet';
@@ -32,13 +32,16 @@ export function AppShell() {
   const isLaptop = useMediaQuery(MQ.laptop);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  // Contract 0.9.0: dashboard, search, notification and SSE requests are software-department features.
-  const { software } = useAccess();
-  // One authenticated SSE stream per session: resync → refetch visible queries; task.changed → invalidate that task's views.
-  useLiveUpdates(software);
+  // Contract 0.9.0: dashboard and search are software-department features. 0.14.0: notifications and the live stream
+  // serve each department its own events (the CEO gets both).
+  const { software, marketing } = useAccess();
+  const { id: userId } = useIdentity();
+  // One authenticated SSE stream per session: resync → refetch visible queries; task.changed / marketing.changed →
+  // invalidate the affected views.
+  useLiveUpdates(software || marketing);
   // 0.13.0: a replaced session is detected by the live stream when it is open, otherwise by a bounded identity check.
   const live = useLiveState();
-  useSessionWatch(software && live === 'live');
+  useSessionWatch((software || marketing) && live === 'live');
   useAdoptServerPreferences();
 
   useEffect(() => {
@@ -84,7 +87,7 @@ export function AppShell() {
             <Kbd>K</Kbd>
           </button>
           ) : null}
-          {software ? <NotificationsMenu /> : null}
+          {software || marketing ? <NotificationsMenu software={software} marketingUserId={marketing ? userId : null} /> : null}
           <UserMenu />
         </header>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-16 focus:outline-none md:pb-0">

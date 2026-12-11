@@ -11,6 +11,7 @@ import type {
   MarketingBrandCreate,
   MarketingBrandEdit,
   MarketingBrandPage,
+  MarketingNotificationPage,
   MarketingPeoplePurpose,
   MarketingTask,
   MarketingTaskCreate,
@@ -24,6 +25,37 @@ const first = undefined as string | undefined;
 const next = (last: { hasMore: boolean; nextCursor: string | null }) => (last.hasMore && last.nextCursor ? last.nextCursor : undefined);
 /** Tracker data changes through other people's edits too: refresh what is on screen when the window regains focus. */
 const FOCUS = { refetchOnWindowFocus: true, staleTime: 15_000 } as const;
+
+/**
+ * Marketing inbox (contract 0.14.0): changes to tasks the person owns, created, assigned or manages, and brands handed
+ * to them. `pollMs` is the bounded fallback while the live stream is down.
+ */
+export function useMarketingNotifications(userId: string | null, pollMs: number | false = false) {
+  return useInfiniteQuery({
+    queryKey: qk.marketing.notifications(userId ?? ''),
+    queryFn: ({ pageParam, signal }) => api.get('/marketing/notifications', { query: { limit: 20, cursor: pageParam }, signal }),
+    initialPageParam: first,
+    getNextPageParam: next,
+    // The bell passes the signed-in id only when the person can use the marketing tracker.
+    enabled: userId !== null,
+    staleTime: 15_000,
+    refetchInterval: pollMs,
+  });
+}
+
+/** Optimistic read state; rolled back if the server rejects it. */
+export function useReadMarketingNotification(userId: string) {
+  const queryClient = useQueryClient();
+  const setRead = (id: string, read: boolean) =>
+    queryClient.setQueryData<InfiniteData<MarketingNotificationPage>>(qk.marketing.notifications(userId), (data) =>
+      data && { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((n) => (n.id === id ? { ...n, read } : n)) })) },
+    );
+  return useMutation({
+    mutationFn: (id: string) => api.post('/marketing/notifications/{notification}/read', { path: { notification: id } }),
+    onMutate: (id) => setRead(id, true),
+    onError: (_error, id) => setRead(id, false),
+  });
+}
 
 export function useMarketingBrands() {
   const { id } = useIdentity();

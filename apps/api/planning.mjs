@@ -259,6 +259,14 @@ export function planning(c) {
             ).get(t.id, t.assignee_id)
           )
             fail(409, "TIMER_ACTIVE");
+          // While a task waits for review its assignee is fixed: handing it to someone else would let the person
+          // who did the work (or a reviewer who names themselves) approve it. Reviewers may still be replaced.
+          if (
+            t.state === "review" &&
+            "assigneeId" in body &&
+            (body.assigneeId ?? null) !== (t.assignee ?? null)
+          )
+            fail(409, "TASK_IN_REVIEW");
           if ("assigneeId" in body) {
             const m = body.assigneeId
               ? member({ id: pid }, body.assigneeId)

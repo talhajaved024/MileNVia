@@ -26,6 +26,40 @@ export function installationLease(file: string) {
     });
   }
 }
+const MIGRATIONS_TABLE =
+  "CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL) STRICT";
+/**
+ * True when the database holds exactly the tables, indexes, triggers and views that its recorded migrations create.
+ * A restore runs this so a backup cannot carry an extra object, such as a trigger that grants a role. The
+ * schema_migrations definition itself is skipped (older installs wrote it differently); its rows are checksummed.
+ */
+export function schemaMatchesMigrations(db: DatabaseSync) {
+  const dir = new URL("../../db/migrations/", import.meta.url),
+    shape = (d: DatabaseSync) =>
+      JSON.stringify(
+        d
+          .prepare(
+            "SELECT type,name,tbl_name,replace(sql,char(13),'') sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name<>'schema_migrations' ORDER BY type,name",
+          )
+          .all(),
+      );
+  const reference = new DatabaseSync(":memory:");
+  try {
+    reference.exec(MIGRATIONS_TABLE);
+    for (const row of db
+      .prepare("SELECT version FROM schema_migrations ORDER BY version")
+      .all())
+      reference.exec(
+        readFileSync(new URL(String(row.version), dir), "utf8").replaceAll(
+          "\r\n",
+          "\n",
+        ),
+      );
+    return shape(db) === shape(reference);
+  } finally {
+    reference.close();
+  }
+}
 export function database(
   file: string,
   migrate: boolean | (() => void) = false,
@@ -41,7 +75,7 @@ export function database(
       if (typeof migrate === "function") migrate();
     }
     db.exec(
-      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=250; PRAGMA synchronous=FULL",
+      "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=250; PRAGMA synchronous=FULL; PRAGMA secure_delete=FAST",
     );
     if (migrate) db.exec("PRAGMA journal_mode=WAL");
     if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal")
@@ -51,10 +85,7 @@ export function database(
       .filter((x) => /^\d{3}-.*\.sql$/.test(x))
       .sort();
     const verify = () => {
-      if (migrate)
-        db.exec(
-          "CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL) STRICT",
-        );
+      if (migrate) db.exec(MIGRATIONS_TABLE);
       const rows = db
         .prepare(
           "SELECT version,checksum FROM schema_migrations ORDER BY version",

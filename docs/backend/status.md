@@ -2,6 +2,43 @@
 
 Updated 2026-12-10. The backend lives in `apps/api`. Shared contract 0.13.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
 
+## BE-MKT-04 / Marketing notifications and live updates (2026-12-11, Claude Code; contract 0.14.0, migration 015)
+
+- Marketing has its own event log and inbox (`marketing_events`, `marketing_notifications`), separate from software task notifications. Triggers refuse a marketing notification for a software account, and a software notification for a marketing account. The CEO (organization) may receive both.
+- Each brand or task change writes one event inside the write transaction. Event types: `task_created`, `task_assigned` (owners changed), `status_changed` (with the new status), `task_updated`, `task_deleted`, `brand_assigned` (the brand is handed to a manager). Recipients are the task owners, creator, assigner and brand manager, never the actor and only active accounts. Owners who were just removed are told too.
+- New operations: `GET /marketing/notifications` (`marketingNotifications`) and `POST /marketing/notifications/{id}/read` (`marketingReadNotification`); software accounts get 403. Items follow current visibility. Deletion and reassignment notices stay visible to their recipients, with `taskId: null` once the task cannot be opened.
+- `GET /events` serves each department its own changes: `task.changed` for software, `marketing.changed {brandId, taskId}` for marketing tasks and brands the caller can see or was notified about, and both for the CEO. Marketing accounts no longer receive 403. The Last-Event-ID carries both cursors (`software-marketing`); software-only cursors keep the old form.
+- PASS. `npm test` 24/24, including the new `marketing-notifications.test.mjs`: recipients, actor exclusion, per-recipient read, department isolation (API and database trigger), live `marketing.changed` on the owner stream and none on a software stream, and a removed owner's notice without a link. `marketing.test.mjs` now expects the stream for marketing accounts and 403 on `/marketing/notifications` for software roles. Migration 015 applies to a copy of the long-lived development database and passes the schema check.
+
+## BE-AUTH-06 / A wrong second factor is reported as such (2026-12-11, Claude Code)
+
+- Login with the right password and a wrong or reused code or recovery code now answers `401 INVALID_FACTOR`, not `UNAUTHENTICATED`. It is only reachable after the password is verified, so it reveals nothing that `MFA_REQUIRED` does not. It still counts as a failed sign-in for throttling. The sign-in page shows "That code was not accepted" on the code field instead of "The email or password is incorrect" (`session-flow.test.tsx`).
+
+## BE-SEC-01 / Whole-app security hardening (2026-12-11, Claude Code; Codex unavailable)
+
+A read-only review of all layers found no critical or high issues: no SQL injection, IDOR, cross-department leak, XSS or committed secret, and `npm audit` reports 0 vulnerabilities. These medium and low findings were fixed:
+
+- **Self-approval (Medium).** `planTask` refuses to change the assignee while a task is in review (`409 TASK_IN_REVIEW`). Previously a lead or senior could hand their own reviewed task to a junior, or name themselves reviewer, then approve it. `createTask` lets only the CEO or a manager set `reviewRequired`, which matches `editTask`.
+- **Uploads.** Uploading needs task-work rights (`canEdit`), not only visibility. Each person may use at most 256 MiB of the 1 GiB store. 30 uploads per minute per session.
+- **Login throttling (Medium).** Only failed sign-ins (wrong password or factor) count against an account: 5 per address and 30 in all per 15 minutes, cleared on success. The per-address limit stays at 40 per minute. IPv6 clients are keyed by /64. When the limiter is full, it evicts the oldest bucket instead of refusing everyone. Argon2 requests wait up to 2 s for one of the 4 slots instead of failing at once.
+- **Cookies.** Production uses `__Host-pm_session` and `__Host-pm_pre`, so no other `*.brandmatrix.net` site can plant them. Local HTTP keeps `pm_session` and `pm_pre`.
+- **Account links (contract 0.13.1).** `InvitationDelivery.token` is optional. It is omitted when Gmail accepted the email, so a CEO never holds a usable reset or invite token for someone else. The UI shows the link only for `unconfirmed` and `manual`.
+- **Jobs and disk.** CSV exports have 10 shared queue slots, and each person may hold at most 20 unexpired results. Backups have their own lane: one at a time, at most one every 10 minutes. A failed snapshot folder is removed. Only the newest 5 API-made backups are kept; nightly and pre-update backups are untouched.
+- **Restore.** A backup must contain exactly the tables, indexes, triggers and views its migrations create (`schemaMatchesMigrations`), so a planted trigger is rejected even when the checksum matches. `PRAGMA secure_delete=FAST` is on.
+- **Live updates.** At most 8 streams per account, within the global 64.
+- **Edge and CI.** The Caddy container is read-only, `cap_drop: ALL` plus `NET_BIND_SERVICE`, with `no-new-privileges`. Verified with Docker: it starts, serves and sends the headers. New headers: Permissions-Policy, Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy. Source maps are stripped from the image. CI actions are pinned to commit SHAs (v4.4.0).
+- **Frontend.** `safeNext` rejects control characters and backslashes and checks the resolved origin (`/\t/evil.example` was an open-redirect edge case).
+- PASS. `npm test` 23/23 (new `security.test.mjs`: self-approval, review waiver, upload rights, failure-only throttling, backup lane, planted-trigger restore; all 3 fail on the previous code). `npm run typecheck`, `npm run lint`, `npm run contracts:check`. Web: `typecheck`, `lint`, `test` 164/164, `build`, `bundle:report` 186.4 KB of 250 KB. The schema check passes on the long-lived development database.
+- NOT RUN. Playwright E2E against the restarted API, and the hardened edge on the VPS.
+- Accepted or open. `style-src 'unsafe-inline'` stays in the CSP. Other processes on the shared VPS can reach loopback port 8082 with a forged `X-Forwarded-For`. Backups are unencrypted and on the same host until off-host copies exist. Base images are pinned by tag, not digest: record the digests at first deploy. Protect the `production` branch on GitHub. There is no attachment-delete operation yet.
+
+## BE-AUTH-05 / MFA enrollment time window (fixed 2026-12-11 by Claude Code; Codex unavailable)
+
+- Defect: `confirmFactor` accepted only the code for the exact current 30-second step, while login accepts the previous, current and next step. A real user who typed a code near the end of its period, or whose phone clock was a few seconds off, got `403 INVALID_FACTOR` with the correct key. Each miss also used one of the 5 confirmation attempts, so after 5 misses even correct codes failed until setup was restarted. The E2E suite passed only because it computes the code at the moment it submits.
+- Fix: `apps/api/domain.mjs` enrollment uses the same ±1 step window as login and stores the matched step as `last_step` (replay protection unchanged). No contract change.
+- PASS. `npm test` (20/20), `npm run typecheck` and Prettier. `features.test.mjs` now confirms with the previous period's code and rejects one 3 steps old. Against the old code it fails with `INVALID_FACTOR`.
+- NOT RUN. Manual enrollment with a phone authenticator against the running app.
+
 ## BE-AUTH-04 / Password reset delivery and one active session per account
 
 - PASS. Contract 0.13.0 and generated types are published locally at `e176b2b`. `npm run contracts:check`, `npm run typecheck`, `npm run typecheck --workspace @pm/web` and `npm run lint` passed.

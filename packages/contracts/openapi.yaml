@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
@@ -126,7 +126,7 @@
             }
           },
           "401": {
-            "description": "UNAUTHENTICATED for credential failure. MFA_REQUIRED after a correct password when the enrolled second factor is missing. Repeat login with otp or a recovery code.",
+            "description": "UNAUTHENTICATED for credential failure. MFA_REQUIRED after a correct password when the enrolled second factor is missing. INVALID_FACTOR after a correct password when the code or recovery code is wrong or already used. Repeat login with otp or a recovery code.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4803,7 +4803,7 @@
             }
           }
         },
-        "description": "On replacement an open stream emits session.replaced then closes. Reconnects using a replaced session receive HTTP 401."
+        "description": "One stream per tab for the caller's departments. Software accounts receive task.changed {taskId}; marketing accounts receive marketing.changed {brandId, taskId|null} for brands and tasks they can see or were notified about; the CEO receives both. A marketing account receives no software events and a software account no marketing events. On replacement an open stream emits session.replaced then closes. Reconnects using a replaced session receive HTTP 401."
       }
     },
     "/admin/backups": {
@@ -7270,6 +7270,119 @@
           }
         }
       }
+    },
+    "/marketing/notifications": {
+      "get": {
+        "operationId": "marketingNotifications",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingNotificationPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Marketing department inbox (CEO and marketing roles). Software accounts receive 403. Items whose task or brand the caller can no longer see are omitted; a deleted task keeps its notification without a taskId."
+      }
+    },
+    "/marketing/notifications/{notification}/read": {
+      "post": {
+        "operationId": "marketingReadNotification",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "notification",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7277,7 +7390,8 @@
       "session": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "pm_session"
+        "name": "__Host-pm_session",
+        "description": "Production (HTTPS) cookie name. Local HTTP development uses pm_session, and the pre-authentication nonce is __Host-pm_pre or pm_pre."
       }
     },
     "schemas": {
@@ -9782,7 +9896,8 @@
           "token": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Present only when delivery is unconfirmed or manual, so the link can be shared by hand. Omitted once Gmail accepted the email."
           },
           "expiresAt": {
             "type": "integer",
@@ -9800,9 +9915,124 @@
         },
         "required": [
           "id",
-          "token",
           "expiresAt",
           "delivery"
+        ],
+        "additionalProperties": false
+      },
+      "MarketingNotification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task_created",
+              "task_assigned",
+              "status_changed",
+              "task_updated",
+              "task_deleted",
+              "brand_assigned"
+            ]
+          },
+          "actorName": {
+            "type": "string",
+            "description": "Current display name of the user who made the change."
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "brandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "brandName": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null for brand events and deleted tasks."
+          },
+          "taskCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 36
+          },
+          "taskTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "planned",
+              "in_progress",
+              "in_review",
+              "blocked",
+              "on_hold",
+              "completed",
+              "cancelled",
+              null
+            ],
+            "description": "The new status, for status_changed; otherwise null."
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "actorName",
+          "createdAt",
+          "read",
+          "brandId",
+          "brandName",
+          "taskId",
+          "taskCode",
+          "taskTitle",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "MarketingNotificationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingNotification"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
         ],
         "additionalProperties": false
       }

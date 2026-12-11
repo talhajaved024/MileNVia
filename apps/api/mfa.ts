@@ -71,7 +71,8 @@ export function verifyFactor(
       .run(now, uid, hash(otp)).changes === 1
   )
     return;
-  fail(401, "UNAUTHENTICATED");
+  // Only reached after the password was verified, so naming the factor reveals nothing a wrong password would not.
+  fail(401, "INVALID_FACTOR");
 }
 export function base32(bytes: Uint8Array) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

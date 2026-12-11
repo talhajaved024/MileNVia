@@ -99,5 +99,7 @@ export const qk = {
     tasks: (userId: string, brandId: string) => ['marketing', userId, 'tasks', brandId] as const,
     task: (userId: string, taskId: string) => ['marketing', userId, 'task', taskId] as const,
     people: (userId: string, purpose: MarketingPeoplePurpose, q: string) => ['marketing', userId, 'people', purpose, q] as const,
+    /** Marketing inbox (0.14.0). Under the marketing prefix, so a `marketing.changed` event refreshes it too. */
+    notifications: (userId: string) => ['marketing', userId, 'notifications'] as const,
   },
 };

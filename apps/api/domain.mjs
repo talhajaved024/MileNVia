@@ -153,9 +153,16 @@ export function domain(db, secret, production = false) {
       const row = sql(
         "UPDATE pending_mfa SET attempts=attempts+1 WHERE user_id=? AND expires_at>? AND attempts<5 RETURNING secret",
       ).get(actor.id, now);
-      const step = Math.floor(now / 30000);
-      if (!row || !equal(totp(unseal(row.secret, secret), step), body.otp))
-        fail(403, "INVALID_FACTOR");
+      // Same ±1 step window as login (verifyFactor): a code read near the end of its 30 s period, or a phone
+      // clock a few seconds off, must still enrol. The matched step is stored so that code cannot be replayed.
+      const current = Math.floor(now / 30000),
+        key = row && unseal(row.secret, secret),
+        step = key
+          ? [current, current - 1, current + 1].find((n) =>
+              equal(totp(key, n), body.otp),
+            )
+          : undefined;
+      if (step === undefined) fail(403, "INVALID_FACTOR");
       return transaction(db, () => {
         sql("INSERT INTO mfa_credentials VALUES(?,?,?)").run(
           actor.id,
@@ -212,6 +219,7 @@ export function domain(db, secret, production = false) {
         page,
         audit,
         current,
+        after: ctx.after,
       });
     if (
       isMarketingRole(actor.role) &&
@@ -1082,8 +1090,9 @@ export function domain(db, secret, production = false) {
       } else if (op === "createTask") {
         if (
           trainee ||
-          (actor.role === "junior" &&
-            ("reviewRequired" in body || "startDate" in body))
+          (actor.role === "junior" && "startDate" in body) ||
+          // Same rule as editTask: only the CEO or a manager may waive review.
+          ("reviewRequired" in body && !ceo && !manager)
         )
           fail(403, "FORBIDDEN");
         const assignee = body.assigneeId

@@ -138,6 +138,22 @@ describe('explicit sign-in', () => {
     other.close();
   });
 
+  it('a wrong verification code after a correct password is reported on the code, never as a wrong password', async () => {
+    const otps: unknown[] = [];
+    stub((c) => {
+      if (c.path === '/auth/csrf') return json(200, { csrfToken: 'pre' });
+      if (c.path === '/auth/login') return err(401, otps.push(c) === 1 ? 'MFA_REQUIRED' : 'INVALID_FACTOR');
+      return err(401, 'UNAUTHENTICATED');
+    });
+    renderApp('/login');
+    await signIn();
+    fireEvent.change(await screen.findByLabelText('Verification code'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    expect(await screen.findByText('That code was not accepted. Try again or use a recovery code.')).toBeInTheDocument();
+    expect(screen.queryByText('The email or password is incorrect.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Two-factor verification' })).toBeInTheDocument();
+  });
+
   it('"Sign in again" shows the form in a signed-in tab; a wrong password leaves that session working', async () => {
     const calls = stub((c) => {
       if (c.path === '/auth/csrf') return json(200, { csrfToken: 'pre' });

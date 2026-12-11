@@ -302,8 +302,10 @@ test("planning, aggregates, administration, attachment, jobs, MFA and SSE over H
   ).join("");
   const key = Buffer.from(bits.match(/.{8}/g).map((s) => parseInt(s, 2)));
   const step = Math.floor(Date.now() / 30000);
+  // A code from the period that just ended (read late, or a phone clock slightly behind) still enrols.
+  await api("POST", "/auth/mfa/confirm", { otp: totp(key, step - 3) }, 403);
   const { codes } = await api("POST", "/auth/mfa/confirm", {
-    otp: totp(key, step),
+    otp: totp(key, step - 1),
   });
   const rc = codes[0];
   await api("GET", "/auth/me", undefined, 401);
@@ -319,6 +321,8 @@ test("planning, aggregates, administration, attachment, jobs, MFA and SSE over H
     });
   assert.equal((await mfa(undefined)).statusCode, 401);
   const code = totp(key, step + 1);
+  // A wrong code after a correct password names the factor, not the password.
+  assert.equal((await mfa("000000")).json().error.code, "INVALID_FACTOR");
   assert.equal((await mfa(code)).statusCode, 200);
   assert.equal((await mfa(code)).statusCode, 401);
   assert.equal((await mfa(rc)).statusCode, 200);

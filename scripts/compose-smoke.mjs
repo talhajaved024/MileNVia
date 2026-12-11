@@ -153,7 +153,7 @@ try {
   );
   assert.equal(login.status, 200);
   const session = login.headers["set-cookie"].find((h) =>
-    h.startsWith("pm_session="),
+    h.startsWith("__Host-pm_session="),
   );
   assert.match(session, /; Secure/i);
   const headers = {

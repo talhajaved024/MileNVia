@@ -1,13 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { csrf } from '@/api/client';
-import type { Notification } from '@/api/contract';
+import type { MarketingNotification, Notification } from '@/api/contract';
 import { createQueryClient } from '@/app/query-client';
 import { TooltipProvider } from '@/design-system/tooltip';
 import { expectNoAxeViolations } from '@/test/axe';
-import { actorLabel, NotificationsMenu } from './NotificationsMenu';
+import { actorLabel, describeMarketingEvent, NotificationsMenu } from './NotificationsMenu';
 
 const TASK_ID = '11111111-1111-4111-8111-111111111111';
 const MOVE: Notification = { id: '22222222-2222-4222-8222-222222222222', taskId: TASK_ID, type: 'move', actorName: 'Sam Rivera', createdAt: Date.now() - 60_000, read: false };
@@ -94,5 +94,97 @@ describe('NotificationsMenu (contract 0.8.1 actorName)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     const dialog = await screen.findByRole('dialog', { name: 'Notifications' });
     expect(await within(dialog).findByRole('button', { name: /^Someone moved the task/ })).toBeInTheDocument();
+  });
+});
+
+/* Contract 0.14.0: marketing inbox, kept apart from software task notifications. */
+const MKT_TASK = '44444444-4444-4444-8444-444444444444';
+const BRAND = '55555555-5555-4555-8555-555555555555';
+const MOVED: MarketingNotification = {
+  id: '66666666-6666-4666-8666-666666666666', type: 'status_changed', status: 'in_review', actorName: 'Mia Chen', createdAt: Date.now() - 30_000, read: false,
+  brandId: BRAND, brandName: 'Hope Club', taskId: MKT_TASK, taskCode: 'HC-001', taskTitle: 'Content calendar',
+};
+const REMOVED: MarketingNotification = { ...MOVED, id: '77777777-7777-4777-8777-777777777777', type: 'task_assigned', status: null, taskId: null, read: true };
+
+function stubBoth(software: Notification[], marketing: MarketingNotification[]) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = new URL(String(input instanceof Request ? input.url : input), 'http://localhost');
+      calls.push(`${init.method ?? 'GET'} ${url.pathname}`);
+      if ((init.method ?? 'GET') !== 'GET') return json(200, { ok: true });
+      if (url.pathname.endsWith('/marketing/notifications')) return json(200, { items: marketing, hasMore: false, nextCursor: null });
+      if (url.pathname.endsWith('/notifications')) return json(200, { items: software, hasMore: false, nextCursor: null });
+      if (url.pathname.endsWith(`/tasks/${TASK_ID}`)) return json(200, { id: TASK_ID, projectKey: 'APP', number: 7, title: 'Ship the board' });
+      return json(404, { error: { code: 'NOT_FOUND', message: 'not found', details: [] }, requestId: 'r' });
+    }),
+  );
+  return calls;
+}
+
+function renderDepartments(props: { software: boolean; marketingUserId: string | null }, path = '/') {
+  csrf.set('tok');
+  const Where = () => <p>at {useLocation().pathname + useLocation().search}</p>;
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <TooltipProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <NotificationsMenu {...props} />
+          <Routes>
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('NotificationsMenu departments (contract 0.14.0)', () => {
+  it('a marketing account sees only its tracker inbox and opens the task sheet', async () => {
+    const calls = stubBoth([MOVE], [MOVED, REMOVED]);
+    renderDepartments({ software: false, marketingUserId: 'u-mkt' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(within(dialog).queryByRole('tablist')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: /^Mia Chen changed who owns a task\s*HC-001 Content calendar · Hope Club/ })).toBeInTheDocument();
+    await expectNoAxeViolations(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Mia Chen moved a task to In Review/ }));
+    expect(await screen.findByText(`at /marketing?task=${MKT_TASK}`)).toBeInTheDocument();
+    await waitFor(() => expect(calls).toContain(`POST /api/v1/marketing/notifications/${MOVED.id}/read`));
+    // The software inbox is never requested for a marketing account.
+    expect(calls.filter((c) => c === 'GET /api/v1/notifications')).toEqual([]);
+  });
+
+  it('a notice for a task the person can no longer open leads to the tracker', async () => {
+    stubBoth([], [REMOVED]);
+    renderDepartments({ software: false, marketingUserId: 'u-mkt' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
+    fireEvent.click(await screen.findByRole('button', { name: /changed who owns a task/ }));
+    expect(await screen.findByText('at /marketing')).toBeInTheDocument();
+  });
+
+  it('the CEO gets one badge for both inboxes and separate tabs that open on the current workspace', async () => {
+    stubBoth([MOVE], [MOVED]);
+    renderDepartments({ software: true, marketingUserId: 'u-ceo' }, '/marketing');
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Notifications' });
+    const marketingTab = within(dialog).getByRole('tab', { name: /Marketing/ });
+    expect(marketingTab).toHaveAttribute('aria-selected', 'true');
+    const panel = within(dialog).getByRole('tabpanel');
+    expect(within(panel).getByRole('button', { name: /Mia Chen moved a task/ })).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /Sam Rivera/ })).toBeNull();
+    await expectNoAxeViolations(dialog);
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Software/ }));
+    expect(await within(dialog).findByRole('button', { name: /^Sam Rivera moved the task/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /Mia Chen/ })).toBeNull();
+  });
+
+  it('describes every marketing change', () => {
+    expect(describeMarketingEvent({ type: 'task_created', status: null })).toBe('created a task');
+    expect(describeMarketingEvent({ type: 'status_changed', status: 'on_hold' })).toBe('moved a task to On Hold');
+    expect(describeMarketingEvent({ type: 'status_changed', status: null })).toBe('cleared the status of a task');
+    expect(describeMarketingEvent({ type: 'task_deleted', status: null })).toBe('deleted a task');
+    expect(describeMarketingEvent({ type: 'brand_assigned', status: null })).toBe('made you the manager of a brand');
   });
 });

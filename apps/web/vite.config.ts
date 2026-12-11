@@ -15,5 +15,5 @@ export default defineConfig({
   },
   server: { host: 'localhost', port: 5173, strictPort: true, proxy },
   preview: { host: 'localhost', port: 4173, strictPort: true, proxy },
-  build: { target: 'es2023', sourcemap: true, reportCompressedSize: true },
+  build: { target: 'es2023', sourcemap: 'hidden', reportCompressedSize: true },
 });

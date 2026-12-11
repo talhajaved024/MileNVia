@@ -13,7 +13,14 @@ import { clearSignOutDestination, useLogin, useSession } from './session';
 
 /** Only same-app relative paths are accepted as post-login destinations (no open redirects). */
 export function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/';
+  // Browsers drop tabs/newlines and treat "\" as "/", so "/\t/evil.example" would become "//evil.example".
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/';
+  for (const ch of raw) if (ch === '\\' || ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f) return '/';
+  try {
+    if (new URL(raw, 'https://app.invalid').origin !== 'https://app.invalid') return '/';
+  } catch {
+    return '/';
+  }
   return raw;
 }
 
@@ -62,8 +69,10 @@ export function LoginPage() {
       {
         onSuccess: () => navigate(next, { replace: true }),
         onError: (err) => {
-          if (isApiError(err) && err.code === 'MFA_REQUIRED') {
-            if (challenge) setFieldErrors({ otp: 'That code was not accepted. Try again or use a recovery code.' });
+          // MFA_REQUIRED: the password was right and a code is needed. INVALID_FACTOR: the password was right but the
+          // code or recovery code was wrong or already used, so the error belongs to the code field, not the password.
+          if (isApiError(err) && (err.code === 'MFA_REQUIRED' || err.code === 'INVALID_FACTOR')) {
+            if (challenge || err.code === 'INVALID_FACTOR') setFieldErrors({ otp: 'That code was not accepted. Try again or use a recovery code.' });
             setChallenge(true);
             setOtp('');
           }
@@ -74,7 +83,7 @@ export function LoginPage() {
 
   // Generic failure copy: never reveal whether the account exists (spec §11).
   const error = login.error;
-  const errorMessage = !error || (isApiError(error) && error.code === 'MFA_REQUIRED')
+  const errorMessage = !error || (isApiError(error) && (error.code === 'MFA_REQUIRED' || error.code === 'INVALID_FACTOR'))
     ? null
     : isApiError(error, 'unauthenticated') || isApiError(error, 'validation')
       ? 'The email or password is incorrect.'

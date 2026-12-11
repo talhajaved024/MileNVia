@@ -138,13 +138,13 @@ test("marketing tracker preserves partial rows, shared ownership and department 
       "/search?q=Secret",
       "/dashboard",
       "/notifications",
-      "/events",
       "/users",
     ])
       await api(role, "GET", path, undefined, 403);
   }
   for (const role of ["manager", "team_lead", "senior", "junior", "trainee"]) {
     await api(role, "GET", brands, undefined, 403);
+    await api(role, "GET", "/marketing/notifications", undefined, 403);
     await api(role, "GET", item, undefined, 403);
   }
   await api("ManagerB", "GET", path, undefined, 404);

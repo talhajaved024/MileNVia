@@ -113,15 +113,64 @@ export async function build({
     for (const [k, v] of limits) if (v.until <= Date.now()) limits.delete(k);
   }, 60000).unref();
   app.addHook("onClose", async () => clearInterval(cleaner));
-  function throttle(k, max) {
-    let bucket = limits.get(k);
-    if (!bucket || bucket.until <= Date.now()) {
-      if (limits.size >= 8192) fail(429, "LIMIT");
-      bucket = { count: 0, until: Date.now() + 60000 };
-      limits.set(k, bucket);
+  function bucket(k, windowMs) {
+    let b = limits.get(k);
+    if (!b || b.until <= Date.now()) {
+      limits.delete(k);
+      if (limits.size >= 50000) {
+        for (const [key, v] of limits)
+          if (v.until <= Date.now()) limits.delete(key);
+        // Still full: drop the oldest bucket (Map order) instead of refusing every new client.
+        if (limits.size >= 50000) limits.delete(limits.keys().next().value);
+      }
+      b = { count: 0, until: Date.now() + windowMs };
+      limits.set(k, b);
     }
-    if (++bucket.count > max) fail(429, "LIMIT");
+    return b;
   }
+  function throttle(k, max, windowMs = 60000) {
+    if (++bucket(k, windowMs).count > max) fail(429, "LIMIT");
+  }
+  const exhausted = (k, max) => {
+    const b = limits.get(k);
+    return !!b && b.until > Date.now() && b.count >= max;
+  };
+  // An IPv6 client controls a whole /64, so the address limits key on the prefix.
+  function client(ip) {
+    if (!ip.includes(":") || ip.startsWith("::ffff:")) return ip;
+    const [head, tail] = ip.split("%")[0].split("::"),
+      h = head ? head.split(":") : [],
+      t = tail ? tail.split(":") : [],
+      groups =
+        tail === undefined
+          ? h
+          : [
+              ...h,
+              ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"),
+              ...t,
+            ];
+    return groups
+      .slice(0, 4)
+      .map((g) => parseInt(g || "0", 16).toString(16))
+      .join(":")
+      .concat("::/64");
+  }
+  // Argon2 runs at most four at a time; a burst waits briefly for a slot before it is refused.
+  async function acquireHash() {
+    for (const deadline = Date.now() + 2000; hashing >= 4; ) {
+      if (Date.now() >= deadline) fail(429, "LIMIT");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    hashing++;
+  }
+  // __Host- cookies cannot be set or overwritten by any other *.brandmatrix.net site (they need Secure, Path=/
+  // and no Domain), so a sibling app cannot plant a session or pre-auth cookie. Plain names over local HTTP.
+  const SESSION = production ? "__Host-pm_session" : "pm_session",
+    PRE = production ? "__Host-pm_pre" : "pm_pre";
+  const sessionCookie = new RegExp(
+    "(?:^|;\\s*)" + SESSION + "=[A-Za-z0-9_-]{43}(?:;|$)",
+  );
+  const streamsPerUser = new Map();
   const cookie = (name, value, age) =>
     name +
     "=" +
@@ -202,9 +251,7 @@ export async function build({
         onRequest: async (req) => {
           if (
             operation.security.length &&
-            !/(?:^|;\s*)pm_session=[A-Za-z0-9_-]{43}(?:;|$)/.test(
-              req.headers.cookie ?? "",
-            )
+            !sessionCookie.test(req.headers.cookie ?? "")
           )
             fail(401, "UNAUTHENTICATED");
           if (
@@ -236,7 +283,7 @@ export async function build({
               .split(";")
               .map((s) => s.trim().split("=")),
           );
-          const session = hash(cookies.pm_session ?? "");
+          const session = hash(cookies[SESSION] ?? "");
           if (operation.security.length) {
             const expected =
               req.headers["x-session-instance"] ??
@@ -249,13 +296,13 @@ export async function build({
           }
           if (id === "csrf") {
             const nonce = token();
-            reply.header("set-cookie", cookie("pm_pre", nonce, 600));
+            reply.header("set-cookie", cookie(PRE, nonce, 600));
             return { csrfToken: mac(secret, "pre:" + nonce) };
           }
           if (method !== "get") {
             if (req.headers.origin !== origin) fail(403, "BAD_ORIGIN");
             const pre = id === "login" || id === "redeem",
-              value = pre ? cookies.pm_pre : session;
+              value = pre ? cookies[PRE] : session;
             if (
               !value ||
               !equal(
@@ -268,9 +315,8 @@ export async function build({
               fail(400, "INVALID_REQUEST");
           }
           if (id === "redeem") {
-            throttle("redeem:" + req.ip, 10);
-            if (hashing >= 4) fail(429, "LIMIT");
-            hashing++;
+            throttle("redeem:" + client(req.ip), 10);
+            await acquireHash();
             try {
               return await db.call("redeem", {
                 digest: hash(req.body.token),
@@ -282,11 +328,16 @@ export async function build({
             }
           }
           if (id === "login") {
-            const email = req.body.email.trim().toLowerCase();
-            throttle("ip:" + req.ip, 40);
-            throttle("user:" + hash(email), 10);
-            if (hashing >= 4) fail(429, "LIMIT");
-            hashing++;
+            const email = req.body.email.trim().toLowerCase(),
+              address = client(req.ip),
+              account = "user:" + hash(email),
+              pair = "pair:" + hash(email + "\n" + address);
+            throttle("ip:" + address, 40);
+            // Only failed sign-ins count against an account, over 15 minutes: 5 from one address and 30 in all.
+            // One address cannot lock the owner out, and spread-out guessing is capped near 2,900 a day.
+            if (exhausted(pair, 5) || exhausted(account, 30))
+              fail(429, "LIMIT");
+            await acquireHash();
             try {
               const row = await db.call("credentials", { email }),
                 stored = row?.password_hash ?? dummy;
@@ -302,10 +353,21 @@ export async function build({
                 requestId: req.id,
               });
               reply.header("set-cookie", [
-                cookie("pm_session", raw, 43200),
-                cookie("pm_pre", "", 0),
+                cookie(SESSION, raw, 43200),
+                cookie(PRE, "", 0),
               ]);
+              limits.delete(pair);
+              limits.delete(account);
               return identity;
+            } catch (error) {
+              if (
+                error.code === "UNAUTHENTICATED" ||
+                error.code === "INVALID_FACTOR"
+              ) {
+                bucket(pair, 900000).count++;
+                bucket(account, 900000).count++;
+              }
+              throw error;
             } finally {
               hashing--;
             }
@@ -320,8 +382,7 @@ export async function build({
           if (id === "enrollFactor" || id === "changePassword") {
             const changing = id === "changePassword";
             throttle(id + ":" + session, 5);
-            if (hashing >= 4) fail(429, "LIMIT");
-            hashing++;
+            await acquireHash();
             try {
               const { password_hash } = await db.call("factorCredential", {
                 session,
@@ -340,7 +401,7 @@ export async function build({
                   verifiedHash: password_hash,
                   passwordHash: await passwordHash(req.body.newPassword),
                 });
-                reply.header("set-cookie", cookie("pm_session", "", 0));
+                reply.header("set-cookie", cookie(SESSION, "", 0));
                 return result;
               }
               return await db.call(id, {
@@ -358,6 +419,7 @@ export async function build({
               !req.headers["content-type"]?.startsWith("multipart/form-data;")
             )
               fail(400, "INVALID_MULTIPART");
+            throttle("upload:" + session, 30);
             if (uploadsInFlight >= 4) fail(429, "LIMIT");
             uploadsInFlight++;
             try {
@@ -394,22 +456,42 @@ export async function build({
           }
           if (id === "events") {
             const identity = await db.call("me", base);
-            if (!identity.canAccessSoftware) fail(403, "FORBIDDEN");
-            if (liveStreams.size >= 64) fail(429, "LIMIT");
+            // Each department receives only its own changes on the one stream: software task events, marketing
+            // tracker events, or both for the CEO.
+            const software = identity.canAccessSoftware === true,
+              marketingFeed = identity.canAccessMarketing === true;
+            if (!software && !marketingFeed) fail(403, "FORBIDDEN");
+            const open = streamsPerUser.get(identity.id) ?? 0;
+            // One account (any number of tabs) cannot take every live-update slot.
+            if (liveStreams.size >= 64 || open >= 8) fail(429, "LIMIT");
             const resume = req.headers["last-event-id"];
-            let after = 0;
+            let after = 0,
+              marketingAfter = null;
             if (resume) {
               const [seq, signature] = resume.split(".");
               if (
-                !/^\d{1,15}$/.test(seq) ||
+                !/^\d{1,15}(?:-\d{1,15})?$/.test(seq) ||
                 !equal(signature, mac(secret, identity.id + seq))
               )
                 fail(400, "INVALID_CURSOR");
-              after = Number(seq);
+              const [softwareSeq, marketingSeq] = seq.split("-");
+              after = Number(softwareSeq);
+              if (marketingSeq !== undefined)
+                marketingAfter = Number(marketingSeq);
             }
+            // A new stream starts marketing at the latest change; the resync event refreshes the views.
+            if (marketingFeed && marketingAfter === null)
+              marketingAfter = await db.call("marketingEventCursor", base);
+            const cursor = () => {
+              const seq = marketingFeed
+                ? after + "-" + marketingAfter
+                : String(after);
+              return "id: " + seq + "." + mac(secret, identity.id + seq) + "\n";
+            };
             reply.hijack();
             const out = reply.raw;
             liveStreams.add(out);
+            streamsPerUser.set(identity.id, open + 1);
             out.writeHead(200, {
               "content-type": "text/event-stream",
               "cache-control": "no-store",
@@ -421,25 +503,42 @@ export async function build({
               if (busy || out.destroyed) return;
               busy = true;
               try {
-                const events = await db.call("events", { ...base, after });
+                const events = software
+                  ? await db.call("events", { ...base, after })
+                  : [];
+                const changes = marketingFeed
+                  ? await db.call("marketingEvents", {
+                      ...base,
+                      after: marketingAfter,
+                    })
+                  : [];
+                let flowing = true;
                 for (const e of events) {
                   after = e.id;
-                  if (
-                    !out.write(
-                      "id: " +
-                        after +
-                        "." +
-                        mac(secret, identity.id + after) +
-                        "\nevent: task.changed\ndata: " +
-                        JSON.stringify({ taskId: e.task }) +
-                        "\n\n",
-                    )
-                  ) {
-                    out.end();
-                    break;
-                  }
+                  flowing = out.write(
+                    cursor() +
+                      "event: task.changed\ndata: " +
+                      JSON.stringify({ taskId: e.task }) +
+                      "\n\n",
+                  );
+                  if (!flowing) break;
                 }
-                if (!events.length) out.write(": heartbeat\n\n");
+                for (const e of flowing ? changes : []) {
+                  marketingAfter = e.id;
+                  flowing = out.write(
+                    cursor() +
+                      "event: marketing.changed\ndata: " +
+                      JSON.stringify({
+                        brandId: e.brand,
+                        taskId: e.task ?? null,
+                      }) +
+                      "\n\n",
+                  );
+                  if (!flowing) break;
+                }
+                if (!flowing) out.end();
+                else if (!events.length && !changes.length)
+                  out.write(": heartbeat\n\n");
               } catch (error) {
                 if (error.code === "SESSION_REPLACED" && !out.destroyed)
                   out.write("event: session.replaced\ndata: {}\n\n");
@@ -452,6 +551,9 @@ export async function build({
             out.once("close", () => {
               clearInterval(timer);
               liveStreams.delete(out);
+              const left = (streamsPerUser.get(identity.id) ?? 1) - 1;
+              if (left > 0) streamsPerUser.set(identity.id, left);
+              else streamsPerUser.delete(identity.id);
             });
             await tick();
             return;
@@ -496,10 +598,13 @@ export async function build({
                 delivery = "unconfirmed";
               }
             }
+            // Once Gmail accepted the email, only the recipient holds the link: the CEO never sees a usable token
+            // and cannot redeem it to sign in as that person. The token is returned only to be shared by hand.
+            if (delivery === "accepted") delete accountLink.token;
             return { ...accountLink, delivery };
           }
           if (id === "logout")
-            reply.header("set-cookie", cookie("pm_session", "", 0));
+            reply.header("set-cookie", cookie(SESSION, "", 0));
           return result;
         },
       });

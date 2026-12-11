@@ -138,6 +138,9 @@ export type MarketingBrand = Schemas['MarketingBrand'];
 export type MarketingBrandPage = Schemas['MarketingBrandPage'];
 export type MarketingTask = Schemas['MarketingTask'];
 export type MarketingTaskPage = Schemas['MarketingTaskPage'];
+/** Marketing department inbox (contract 0.14.0), separate from software task notifications. */
+export type MarketingNotification = Schemas['MarketingNotification'];
+export type MarketingNotificationPage = Schemas['MarketingNotificationPage'];
 export type MarketingPerson = Schemas['MarketingPerson'];
 export type MarketingStatus = NonNullable<MarketingTask['status']>;
 export type MarketingPriority = NonNullable<MarketingTask['priority']>;
