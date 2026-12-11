@@ -1155,8 +1155,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Starts replacing the caller's authenticator. Requires the password and proof of the current factor: a code from the current authenticator app or an unused recovery code (consumed). Returns a new pending key; the current authenticator and recovery codes keep working until POST /auth/mfa/confirm succeeds with a code from the new key, which replaces the factor, issues eight new recovery codes and ends every session. 403 FORBIDDEN for a wrong password, 403 INVALID_FACTOR for a wrong code, 409 NOT_ENROLLED when no factor is set up, 429 after 3 wrong codes in 15 minutes. */
+        /** @description Starts replacing the caller's authenticator ("Replace authenticator"). Nothing changes until the new key is confirmed. Requires the password and proof of the current factor: a code from the current authenticator app or an unused recovery code (consumed). Returns a new pending key; the current authenticator and recovery codes keep working until POST /auth/mfa/confirm succeeds with a code from the new key, which replaces the factor, issues eight new recovery codes and ends every session. 403 FORBIDDEN for a wrong password, 403 INVALID_FACTOR for a wrong code, 409 NOT_ENROLLED when no factor is set up, 429 after 3 wrong codes in 15 minutes. */
         post: operations["resetFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/mfa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Turns off the caller's two-factor authentication, so sign-in asks only for the password until it is set up again. Requires the password and proof of the current factor (a current code, or an unused recovery code). Deletes the authenticator, recovery codes and any pending setup, ends the account's other sessions (this one stays signed in) and emails a notice when mail is configured. 409 CEO_FACTOR for CEO accounts, which keep two-factor (production requires it to sign in; use POST /auth/mfa/reset to replace it). 403 FORBIDDEN for a wrong password, 403 INVALID_FACTOR for a wrong code, 409 NOT_ENROLLED, 429 after 3 wrong codes in 15 minutes (shared with the reset). */
+        post: operations["disableFactor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5406,6 +5423,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Enrollment"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disableFactor: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                    otp: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
