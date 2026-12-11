@@ -1,6 +1,17 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.17.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.18.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## CEO invitation sign-in and account reactivation (2026-12-11, contract 0.18.0)
+
+Production sign-in previously rejected a correct password for an unenrolled CEO. The invitation flow supplies no authenticator, making first sign-in impossible. Under the owner's updated policy, enrolled accounts always prove their factor, and unenrolled accounts of any role may sign in with their password. CEOs can replace or turn off their own authenticator with current password and factor proof. Existing redeemed invitations work without another link. The last-active-CEO safeguard remains enforced.
+
+The CEO-only Activate action in People restores an established user's existing role, password and MFA. A cancelled, never-redeemed invitation returns to pending so an administrator can send a fresh link. Reactivation checks the user version and records an audit event. No migration is needed.
+
+- PASS. Contract drift, API and web typecheck, API and web lint, production web build, 28 API tests and 183 web unit/component tests. Production-mode sign-in and the invite/redeem, deactivate, stale-version, activate and fresh sign-in cases were exercised. Revoked sessions and old invite links remained invalid. The initial sandboxed suite could not spawn two CLI processes; the authorized rerun passed.
+- PASS. All 66 Playwright tests on the production web build and isolated API, including the new CEO invitation, two-factor controls, deactivation and reactivation workflow. Earlier runs exposed timing and ambiguous selectors in browser tests; the final suite passed without retries.
+- PASS. Local 60-second benchmark, 50 sessions, 19,660 reads and 4,915 writes. Read/write p95 was 51.391/55.359 ms, with zero workload errors, integrity OK and one setup login throttled.
+- Pending release gates include owner review and deployment. Verification used isolated accounts and local delivery fixtures.
 
 ## Self-service two-factor disable (2026-12-11, contract 0.17.0)
 

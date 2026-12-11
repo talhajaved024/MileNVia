@@ -208,7 +208,7 @@ printf '%s' "$ceo_password" | "${pm[@]}" run --rm -T --no-deps -e BOOTSTRAP_PASS
 
 **Expected:** `CEO created: <email>`. The password goes into the database as an Argon2id hash only.
 
-**7d. Two-factor for the CEO** (production requires it before the CEO can sign in):
+**7d. Two-factor for the CEO** (recommended during bootstrap, optional for sign-in):
 
 ```bash
 "${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs enroll-mfa "$ceo_email"

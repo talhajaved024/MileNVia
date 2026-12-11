@@ -24,7 +24,7 @@ Apply migration 014 with the normal offline upgrade and backup procedure. For an
 
 ### Installation
 
-On a new Linux host run these commands from the repository. Supply a password of at least 10 characters in a protected operator-created file readable by UID 1000. Keep enrollment output private. Production CEO login requires an enrolled factor.
+On a new Linux host run these commands from the repository. Supply a password of at least 10 characters in a protected operator-created file readable by UID 1000. Keep enrollment output private. Two-factor enrollment is optional for all roles, including CEOs. Once enrolled, a second factor is required at sign-in.
 
 ```sh
 docker compose build
@@ -37,13 +37,12 @@ docker compose ps
 
 ### Lost authenticator
 
-A person who still has their authenticator or one recovery code resets two-factor themselves: Settings → Security →
-Reset two-factor. If they have lost both, the CEO removes it in the app: Admin → People → the person's actions →
+Anyone who still has their password and authenticator or a recovery code can use Settings → Security → Replace authenticator or Turn off two-factor. If they have lost both, the CEO removes it in the app: Admin → People → the person's actions →
 Reset two-factor (confirmed with the CEO's password; not available for CEO accounts). For a CEO, or without the app,
 the operator on the host either:
 
 - replaces the factor and prints a new key and eight recovery codes to hand over privately (any account; the only
-  option for the production CEO, who cannot sign in without a factor):
+  local operator recovery option for a production CEO):
   `docker compose run --rm api node apps/api/operator.mjs enroll-mfa person@example.org`
 - or removes the factor, so the person signs in with the password alone and sets it up again in Settings (refused for
   the production CEO): `docker compose run --rm api node apps/api/operator.mjs reset-mfa person@example.org`

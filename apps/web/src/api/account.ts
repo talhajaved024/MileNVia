@@ -196,6 +196,11 @@ export function useUserActions() {
     onSuccess: patch,
     onError,
   });
+  const activate = useMutation({
+    mutationFn: (user: User) => api.post('/users/{user}/activate', { path: { user: user.id }, body: { expectedVersion: user.version } }),
+    onSuccess: patch,
+    onError,
+  });
   const deactivate = useMutation({
     mutationFn: (user: User) => api.post('/users/{user}/deactivate', { path: { user: user.id }, body: { expectedVersion: user.version } }),
     onSuccess: patch,
@@ -231,7 +236,7 @@ export function useUserActions() {
       if (isApiError(error, 'conflict')) void reload();
     },
   });
-  return { changeRole, changeSpecialty, deactivate, resetFactor, resetPassword, resendInvite };
+  return { changeRole, changeSpecialty, activate, deactivate, resetFactor, resetPassword, resendInvite };
 }
 
 export function useAudit(enabled: boolean) {

@@ -229,7 +229,6 @@ function DisableFactorDialog({ onClose }: { onClose: () => void }) {
 }
 
 function MfaRow() {
-  const identity = useIdentity();
   const status = useMfaStatus();
   const [dialog, setDialog] = useState<'setup' | 'reset' | 'disable' | null>(null);
   if (status.isPending) return <div className="p-4"><Skeleton className="h-10" /></div>;
@@ -245,7 +244,7 @@ function MfaRow() {
         </p>
       </div>
       {s.enrolled ? <Button onClick={() => setDialog('reset')}>Replace authenticator</Button> : <Button variant="primary" onClick={() => setDialog('setup')}>Set up</Button>}
-      {s.enrolled && identity.role !== 'ceo' ? <Button onClick={() => setDialog('disable')}>Turn off two-factor</Button> : null}
+      {s.enrolled ? <Button onClick={() => setDialog('disable')}>Turn off two-factor</Button> : null}
       {dialog === 'disable' ? <DisableFactorDialog onClose={() => setDialog(null)} /> : dialog ? <EnrollDialog reset={dialog === 'reset'} onClose={() => setDialog(null)} /> : null}
     </div>
   );

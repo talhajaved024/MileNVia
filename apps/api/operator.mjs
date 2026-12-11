@@ -81,7 +81,7 @@ if (command === "restore") {
         console.log("Single-use recovery codes\n" + codes.join("\n"));
       } else if (command === "reset-mfa") {
         // Lost authenticator and recovery codes: remove the factor so the person signs in with the password alone
-        // and sets two-factor up again in Settings. The production CEO cannot sign in without a factor: use
+        // and sets two-factor up again in Settings. Operator recovery for a CEO uses
         // enroll-mfa for that account instead.
         if (!arg) throw Error("Email required");
         const u = db
@@ -89,7 +89,9 @@ if (command === "restore") {
           .get(arg.trim().toLowerCase());
         if (!u) throw Error("Active account required");
         if (u.role === "ceo" && process.env.NODE_ENV === "production")
-          throw Error("The CEO needs a factor in production: use enroll-mfa");
+          throw Error(
+            "To recover a CEO authenticator as an operator, use enroll-mfa",
+          );
         transaction(db, () => {
           db.prepare("DELETE FROM mfa_credentials WHERE user_id=?").run(u.id);
           db.prepare("DELETE FROM recovery_codes WHERE user_id=?").run(u.id);

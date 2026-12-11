@@ -23,7 +23,7 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { transaction } from "./database.ts";
 import { fail, hash, mac, equal, token } from "./security.ts";
 
-export function domain(db, secret, production = false) {
+export function domain(db, secret) {
   const statements = new Map();
   function sql(query) {
     if (!statements.has(query)) statements.set(query, db.prepare(query));
@@ -79,17 +79,10 @@ export function domain(db, secret, production = false) {
     if (op === "issue")
       return transaction(db, () => {
         const user = sql(
-          "SELECT id,role FROM users WHERE active=1 AND public_id=? AND password_hash=?",
+          "SELECT id FROM users WHERE active=1 AND public_id=? AND password_hash=?",
         ).get(ctx.user, ctx.verifiedHash);
         if (!user) fail(401, "UNAUTHENTICATED");
-        verifyFactor(
-          db,
-          user.id,
-          secret,
-          ctx.otp,
-          production && user.role === "ceo",
-          now,
-        );
+        verifyFactor(db, user.id, secret, ctx.otp, false, now);
         sql(
           "INSERT INTO replaced_sessions(token_hash,expires_at) SELECT token_hash,absolute_until FROM sessions WHERE user_id=? AND idle_until>? AND absolute_until>?",
         ).run(user.id, now, now);
@@ -180,8 +173,6 @@ export function domain(db, secret, production = false) {
           .password_hash !== ctx.verifiedHash
       )
         fail(403, "FORBIDDEN");
-      if (op === "disableFactor" && actor.role === "ceo")
-        fail(409, "CEO_FACTOR");
       if (!sql("SELECT 1 FROM mfa_credentials WHERE user_id=?").get(actor.id))
         fail(409, "NOT_ENROLLED");
       // Proof of the current factor: an authenticator code (not replayable) or a recovery code (consumed). A 401
@@ -793,6 +784,7 @@ export function domain(db, secret, production = false) {
         "users",
         "invite",
         "resendInvite",
+        "activate",
         "deactivate",
         "changeRole",
         "changeSpecialty",

@@ -250,10 +250,7 @@ test("all six software roles exercise each authenticated software operation at i
         } else
           assert.throws(
             () => act(role, op, params, body, extra),
-            (e) =>
-              op === "disableFactor"
-                ? e.status === 409 && e.code === "CEO_FACTOR"
-                : e.status === 403 && e.code === "FORBIDDEN",
+            (e) => e.status === 403 && e.code === "FORBIDDEN",
             role + " " + op,
           );
       } finally {
@@ -316,14 +313,7 @@ test("all six software roles exercise each authenticated software operation at i
       resetProof.otp = totp(key, Math.floor(Date.now() / 30000));
     };
     check("resetFactor", true, {}, resetProof, factorContext, prepareFactor);
-    check(
-      "disableFactor",
-      !chief,
-      {},
-      resetProof,
-      factorContext,
-      prepareFactor,
-    );
+    check("disableFactor", true, {}, resetProof, factorContext, prepareFactor);
     const notification = db
       .prepare(
         "SELECT public_id FROM notifications WHERE recipient_id=? ORDER BY id LIMIT 1",
@@ -348,6 +338,9 @@ test("all six software roles exercise each authenticated software operation at i
       db.prepare(
         "UPDATE users SET active=0,password_hash='invited' WHERE public_id=?",
       ).run(spare);
+    });
+    check("activate", chief, { user: spare }, v, {}, () => {
+      db.prepare("UPDATE users SET active=0 WHERE public_id=?").run(spare);
     });
     for (const op of ["resetToken", "deactivate", "changeRole"])
       check(op, chief, { user: spare }, { ...v, role: "senior" });

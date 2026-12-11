@@ -1,4 +1,10 @@
-# API handoff 0.17.0
+# API handoff 0.18.0
+
+Local contract commit `6fb1da6`. CEO invitation redemption activates the account with the chosen password. Sign-in requires a second factor when one is enrolled. All roles can replace or disable their own factor with the existing password and factor proof.
+
+People calls `POST /users/{user}/activate` with `expectedVersion`. Only an active CEO may perform it. Use the returned User to update the row. An established user regains access with the same role, password and enrolled factor. A revoked invite returns to pending and needs a fresh invitation. Existing sessions and consumed or revoked links stay invalid. Version conflicts require refreshing the row.
+
+## Earlier API handoff 0.17.0
 
 Contract commit `01991f9` adds `POST /auth/mfa/disable`. Settings sends the current password and an authenticator or recovery code. Success returns `{ "ok": true }`, clears the factor, pending setup and recovery codes, preserves the current session, and requests an email notice when delivery is configured. CEO accounts receive `409 CEO_FACTOR`. Authenticator replacement still uses `POST /auth/mfa/reset`. Both actions share the failed-code limit. No database migration is required.
 

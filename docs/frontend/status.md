@@ -1,8 +1,10 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.17.0** (see `handoff-requests.md` for hashes) ·
+Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.18.0** (see `handoff-requests.md` for hashes) ·
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
+
+**2026-12-11, contract 0.18.0.** CEO accounts have both self-service authenticator actions in Settings. People shows Activate for a deactivated user. A new real-browser scenario verifies inviting a second CEO, password setup, first sign-in, authenticator controls, deactivation, session revocation, reactivation and fresh sign-in. All 66 browser tests passed; 183 web unit/component tests passed.
 
 **2026-12-11, contract 0.17.0.** Settings → Security distinguishes replacing an authenticator from turning two-factor off. The disable action requires the password and a current authenticator or recovery code and is unavailable to CEOs. Browser verification passed on the isolated production preview, including disable, reload and re-enrollment. The full run passed 65 browser tests and 183 frontend unit/component tests. Contract commit `01991f9`.
 

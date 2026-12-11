@@ -346,8 +346,9 @@ function LinkActionDialog({ user, kind, cooldown, onClose, onDelivered }: { user
 function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; cooldown: Cooldown; onDelivered: OnDelivered }) {
   const identity = useIdentity();
   const users = useUsers(true, domain, PEOPLE_PAGE_SIZE);
-  const { changeRole, deactivate } = useUserActions();
+  const { changeRole, activate, deactivate } = useUserActions();
   const [roleFor, setRoleFor] = useState<{ user: User; role: Role } | null>(null);
+  const [activating, setActivating] = useState<User | null>(null);
   const [deactivating, setDeactivating] = useState<User | null>(null);
   const [linkFor, setLinkFor] = useState<{ user: User; kind: 'resend' | 'reset' } | null>(null);
   const coolingDown = cooldown.active;
@@ -398,13 +399,13 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
                       ) : null}
                       {specialties ? <MenuItem onSelect={() => setSpecialtyFor(u)}><Wrench aria-hidden="true" /> {u.specialty ? 'Change specialty…' : 'Set specialty…'}</MenuItem> : null}
                       <MenuItem disabled={coolingDown} onSelect={() => setLinkFor({ user: u, kind: 'reset' })}><KeyRound aria-hidden="true" /> Send password reset email…</MenuItem>
-                      {/* CEOs keep their factor (production requires it): they reset their own in Settings. */}
+                      {/* CEO accounts manage their own factor in Settings. */}
                       {u.mfaEnrolled && u.role !== 'ceo' && u.id !== identity.id ? <MenuItem onSelect={() => setFactorFor(u)}><ShieldOff aria-hidden="true" /> Reset two-factor…</MenuItem> : null}
                       {u.id !== identity.id ? <MenuItem tone="danger" onSelect={() => setDeactivating(u)}><UserX aria-hidden="true" /> Deactivate</MenuItem> : null}
                       </> : null}
                     </MenuContent>
                   </Menu>
-                ) : null}
+                ) : <Button size="sm" onClick={() => setActivating(u)}>Activate</Button>}
               </li>
             );
           })}
@@ -419,6 +420,12 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
       ) : null}
       {specialtyFor ? <SpecialtyDialog user={specialtyFor} onClose={() => setSpecialtyFor(null)} /> : null}
       {factorFor ? <ResetFactorDialog user={factorFor} onClose={() => setFactorFor(null)} /> : null}
+      {activating ? (
+        <ConfirmDialog open onOpenChange={(o) => !o && setActivating(null)} tone="primary" title={`Activate ${activating.name}?`}
+          description="This restores access with their existing role. If they never set a password, resend their invitation afterward."
+          confirmLabel="Activate"
+          onConfirm={() => activate.mutateAsync(activating).then((user) => toast.success(user.canResendInvite ? 'Invitation restored. Resend it to finish setup.' : `${user.name} activated`), (e) => { reportAccountError(e, 'Activation failed', false); throw e; })} />
+      ) : null}
       {deactivating ? (
         <ConfirmDialog open onOpenChange={(o) => !o && setDeactivating(null)} title={`Deactivate ${deactivating.name}?`}
           description="They are signed out and can no longer sign in. Their history is kept. Reassign their open work first if the server asks."
