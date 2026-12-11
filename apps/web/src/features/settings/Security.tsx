@@ -33,6 +33,12 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
   const confirm = useConfirmMfa();
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: 'password' });
+  // Closing a replacement before the new code is verified keeps the current authenticator: say so, because the new QR
+  // code on screen suggests the old one is already gone.
+  const close = () => {
+    if (reset && step.kind === 'code' && !confirm.isSuccess) toast.info('Nothing changed', 'Your current authenticator and recovery codes still work.');
+    onClose();
+  };
   const [password, setPassword] = useState('');
   const [current, setCurrent] = useState('');
   const [otp, setOtp] = useState('');
@@ -64,7 +70,7 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
   };
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }}>
       <DialogContent
         title={reset ? 'Replace authenticator' : 'Set up two-factor authentication'}
         description={
@@ -78,7 +84,7 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
         }
         footer={
           step.kind === 'password' ? <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={starting}>Continue</Button></>
-          : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={confirm.isPending}>Verify</Button></>
+          : <><Button onClick={close}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={confirm.isPending}>Verify</Button></>
         }
       >
         <form id="mfa-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (step.kind === 'password') submitPassword(); else submitCode(); }}>

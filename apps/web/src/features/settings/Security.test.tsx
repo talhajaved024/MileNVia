@@ -6,6 +6,7 @@ import { csrf } from '@/api/client';
 import { qk } from '@/api/query-keys';
 import { createQueryClient } from '@/app/query-client';
 import { expectNoAxeViolations } from '@/test/axe';
+import { toast } from '@/design-system/toast';
 import { SecuritySection } from './Security';
 
 const IDENTITY = { id: 'u1', name: 'Ada', role: 'junior', csrfToken: 'tok-1', canManageUsers: false, canCreateProject: false, timezone: 'UTC' };
@@ -169,6 +170,22 @@ describe('Replace authenticator (contract 0.15.0)', () => {
     );
     return router;
   }
+
+  it('closing after the new QR code says nothing changed and sends no confirmation', async () => {
+    const info = vi.spyOn(toast, 'info');
+    const posts = stubEnrolled(() => json(200, { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', expiresAt: Date.now() + 300000 }));
+    renderWithCodesPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace authenticator' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Replace authenticator' });
+    fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'pw-1234567890' } });
+    fireEvent.change(within(dialog).getByLabelText('Current code or recovery code'), { target: { value: '123456' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    await within(dialog).findByRole('img', { name: 'QR code for your authenticator app' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Replace authenticator' })).toBeNull());
+    expect(info).toHaveBeenCalledWith('Nothing changed', 'Your current authenticator and recovery codes still work.');
+    expect(posts.map((p) => p.url.replace(/^.*\/api\/v1/, ''))).toEqual(['/auth/mfa/reset']);
+  });
 
   it('offers Reset instead of Set up once enrolled, and requires the current factor locally; axe clean', async () => {
     const posts = stubEnrolled(() => json(500, {}));
