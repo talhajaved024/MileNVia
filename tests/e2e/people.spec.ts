@@ -175,11 +175,17 @@ test('same-domain role change, specialty edit and clear; a cross-domain change i
 });
 
 test('the department tabs paginate independently (25 per page)', async ({ browser }) => {
-  test.setTimeout(120_000);
-  // Enough software accounts to need a second page, created directly so the test stays fast.
+  test.setTimeout(240_000);
+  // Enough software accounts to need a second page, created through the API. The server allows 20 invitation or reset
+  // links per minute per session (all specs share the CEO session), so a 429 waits for the window to reset.
   const ceo = await apiAs('ceo');
   for (let i = 0; i < 26; i++) {
-    const res = await ceo.call('POST', '/users/invite', { email: email(`pg${i}`), name: `Page Filler ${run} ${String(i).padStart(2, '0')}`, role: 'trainee', domain: 'software' });
+    const body = { email: email(`pg${i}`), name: `Page Filler ${run} ${String(i).padStart(2, '0')}`, role: 'trainee', domain: 'software' };
+    let res = await ceo.call('POST', '/users/invite', body);
+    for (let wait = 0; res.status === 429 && wait < 6; wait++) {
+      await new Promise((r) => setTimeout(r, 15_000));
+      res = await ceo.call('POST', '/users/invite', body);
+    }
     expect(res.status).toBe(200);
   }
   await ceo.ctx.dispose();

@@ -162,8 +162,10 @@ test('Manager A adds a shared task, a single-owner task and an unassigned row; s
   const section = brandSection(page, brandA);
   await expect(section).toBeVisible();
   await expect(brandSection(page, brandB)).toHaveCount(0);
-  // Software-only shell features are absent.
-  await expect(page.getByRole('button', { name: /Notifications/ })).toHaveCount(0);
+  // Software-only shell features are absent. The bell holds this department's inbox only (contract 0.14.0).
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Notifications' }).getByRole('tablist')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /Search/ })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Projects' })).toHaveCount(0);
@@ -243,6 +245,13 @@ test('Contributor A updates their rows only: 90% + Completed with a blank comple
   await expect(rowFor(section, unassigned.title)).toHaveCount(0); // sibling rows stay private
   await expect(section.getByRole('button', { name: 'Add task' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New brand' })).toHaveCount(0);
+
+  // Manager A's assignment reached this contributor's marketing inbox, and it opens the row (contract 0.14.0).
+  await page.getByRole('button', { name: /^Notifications, \d+ unread/ }).click();
+  const inbox = page.getByRole('dialog', { name: 'Notifications' });
+  await inbox.getByRole('button', { name: new RegExp(`changed who owns a task.*${sharedTask.code}`) }).first().click();
+  await expect(page).toHaveURL(new RegExp(`task=${sharedTask.id}`));
+  await page.goto('/marketing');
 
   await rowFor(section, sharedTask.title).getByRole('link', { name: new RegExp(sharedTask.code) }).click();
   const sheet = page.getByRole('dialog');

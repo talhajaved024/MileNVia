@@ -9,5 +9,8 @@ Type=oneshot
 WorkingDirectory=/opt/milenvia
 ExecStart=/usr/local/sbin/milenvia-update
 Environment=GIT_TERMINAL_PROMPT=0
+# Public repository: HTTPS needs no credentials. If it becomes private, the VPS reads it over SSH with a read-only
+# deploy key (docs/backend/hostinger.md step 2b); BatchMode then makes a missing key fail at once instead of waiting.
+Environment="GIT_SSH_COMMAND=ssh -o BatchMode=yes"
 UMask=0077
 TimeoutStartSec=30min

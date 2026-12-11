@@ -29,7 +29,7 @@ A read-only review of all layers found no critical or high issues: no SQL inject
 - **Edge and CI.** The Caddy container is read-only, `cap_drop: ALL` plus `NET_BIND_SERVICE`, with `no-new-privileges`. Verified with Docker: it starts, serves and sends the headers. New headers: Permissions-Policy, Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy. Source maps are stripped from the image. CI actions are pinned to commit SHAs (v4.4.0).
 - **Frontend.** `safeNext` rejects control characters and backslashes and checks the resolved origin (`/\t/evil.example` was an open-redirect edge case).
 - PASS. `npm test` 23/23 (new `security.test.mjs`: self-approval, review waiver, upload rights, failure-only throttling, backup lane, planted-trigger restore; all 3 fail on the previous code). `npm run typecheck`, `npm run lint`, `npm run contracts:check`. Web: `typecheck`, `lint`, `test` 164/164, `build`, `bundle:report` 186.4 KB of 250 KB. The schema check passes on the long-lived development database.
-- NOT RUN. Playwright E2E against the restarted API, and the hardened edge on the VPS.
+- PASS. Playwright 64/64 (`npm run test:browser`, 2026-12-11, with BE-MKT-04). NOT RUN: the hardened edge on the VPS.
 - Accepted or open. `style-src 'unsafe-inline'` stays in the CSP. Other processes on the shared VPS can reach loopback port 8082 with a forged `X-Forwarded-For`. Backups are unencrypted and on the same host until off-host copies exist. Base images are pinned by tag, not digest: record the digests at first deploy. Protect the `production` branch on GitHub. There is no attachment-delete operation yet.
 
 ## BE-AUTH-05 / MFA enrollment time window (fixed 2026-12-11 by Claude Code; Codex unavailable)

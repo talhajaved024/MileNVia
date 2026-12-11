@@ -10,13 +10,15 @@ passes while the rest is not built yet.
 > the inboxes never mix. The live stream runs for marketing accounts and `marketing.changed` refreshes marketing views
 > and the inbox. A wrong verification code is shown on the code field. `NotificationsMenu.test.tsx` (8, axe clean),
 > `session-flow.test.tsx`; web `test` 169/169, `typecheck`, `lint`, `build`, `bundle:report` 188.0 KB PASS. Playwright
-> NOT RUN (the running dev API predates these changes).
+> PASS 64/64 with no retries (`npm run test:browser`, fresh API). `marketing.spec.ts` now checks the marketing bell
+> (no department tabs) and that an assignment notification opens the row. `people.spec.ts` waits out the 20
+> account-links-per-minute limit instead of exceeding it.
 >
 > **2026-12-11, contract 0.13.1 (security hardening, BE-SEC-01):** People shows a reset or invite link only when the
 > response carries a token (`unconfirmed` or `manual`). `TASK_IN_REVIEW` has its own error copy. `safeNext` rejects
 > control characters and backslashes and checks the resolved origin (`format.test.ts`). Production source maps are
 > `hidden` and stripped from the edge image. `typecheck`, `lint`, `test` 164/164, `build` and `bundle:report`
-> (186.4 KB) PASS. Playwright E2E NOT RUN: the running dev API predates these changes.
+> (186.4 KB) PASS. Playwright E2E: see the 0.14.0 entry above (64/64).
 
 > This is frontend evidence only. It does not establish product or deployment readiness. The spec §14 combined release
 > gate requires both owners' evidence and human approval.

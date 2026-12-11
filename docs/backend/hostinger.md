@@ -7,7 +7,7 @@ project, volumes and loopback listener.
 
 | Setting | MileNVia |
 |---|---|
-| Repository | `https://github.com/talhajaved024/MileNVia` (public: the VPS fetches over HTTPS without a key) |
+| Repository | `https://github.com/talhajaved024/MileNVia`, **public** for now (owner decision 2026-12-11): the VPS fetches over HTTPS without a key. If it becomes private, follow step 2b |
 | Deployed branch | `production`, moved by CI only (see below) |
 | Host directory and Compose project | `/opt/milenvia`, `milenvia` |
 | Public address | `https://pm.brandmatrix.net` (`brandmatrix.com` belongs to someone else) |
@@ -78,6 +78,35 @@ df -h / ; free -h
 ```
 
 The PM subnets must not appear in the network or route list, and nothing may listen on 8082.
+
+### 2b. Only if the repository becomes private: read-only deploy key (VPS, then GitHub)
+
+Skip this step while the repository is public. To switch an existing installation later, do this step, then run
+`git -C /opt/milenvia/repo remote set-url origin git@github-milenvia:talhajaved024/MileNVia.git`. The VPS gets its own key, which can only read this one repository. Its private half never
+leaves the server, and it is never given write access, so a compromised VPS cannot change the code.
+
+```bash
+install -d -m 0700 /root/.ssh
+ssh-keygen -t ed25519 -N '' -C 'milenvia-vps-deploy-readonly' -f /root/.ssh/milenvia_deploy
+ssh-keyscan -t ed25519 github.com 2>/dev/null > /tmp/github_host
+ssh-keygen -lf /tmp/github_host     # must be SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU (ED25519)
+```
+
+Compare the fingerprint with GitHub's published list ("GitHub's SSH key fingerprints" on docs.github.com). Only if it
+matches:
+
+```bash
+cat /tmp/github_host >> /root/.ssh/known_hosts && rm /tmp/github_host
+grep -q '^Host github-milenvia$' /root/.ssh/config 2>/dev/null || printf '\nHost github-milenvia\n  HostName github.com\n  User git\n  IdentityFile /root/.ssh/milenvia_deploy\n  IdentitiesOnly yes\n' >> /root/.ssh/config
+chmod 600 /root/.ssh/config
+cat /root/.ssh/milenvia_deploy.pub
+```
+
+**GitHub:** repository → Settings → Deploy keys → Add deploy key. Title `VPS milenvia (read-only)`, paste the line
+printed by the last command (it starts with `ssh-ed25519`), and leave **Allow write access** unticked.
+
+Check (VPS): `ssh -T git@github-milenvia` answers "Hi talhajaved024/MileNVia! You've successfully authenticated, but
+GitHub does not provide shell access." (exit code 1 is normal).
 
 ### 3. Checkout and settings (VPS)
 
