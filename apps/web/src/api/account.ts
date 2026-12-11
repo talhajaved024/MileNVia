@@ -82,6 +82,14 @@ export function useMfaStatus() {
   return useQuery({ queryKey: qk.mfa(), queryFn: ({ signal }) => api.get('/auth/mfa', { signal }) });
 }
 
+export function useDisableMfa() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { password: string; otp: string }) => api.post('/auth/mfa/disable', { body }),
+    onSuccess: () => client.setQueryData(qk.mfa(), { enrolled: false, recoveryCodesRemaining: 0 }),
+  });
+}
+
 export function useEnrollMfa() {
   return useMutation({ mutationFn: (password: string) => api.post('/auth/mfa/enroll', { body: { password } }) });
 }
@@ -188,6 +196,11 @@ export function useUserActions() {
     onSuccess: patch,
     onError,
   });
+  const activate = useMutation({
+    mutationFn: (user: User) => api.post('/users/{user}/activate', { path: { user: user.id }, body: { expectedVersion: user.version } }),
+    onSuccess: patch,
+    onError,
+  });
   const deactivate = useMutation({
     mutationFn: (user: User) => api.post('/users/{user}/deactivate', { path: { user: user.id }, body: { expectedVersion: user.version } }),
     onSuccess: patch,
@@ -223,7 +236,7 @@ export function useUserActions() {
       if (isApiError(error, 'conflict')) void reload();
     },
   });
-  return { changeRole, changeSpecialty, deactivate, resetFactor, resetPassword, resendInvite };
+  return { changeRole, changeSpecialty, activate, deactivate, resetFactor, resetPassword, resendInvite };
 }
 
 export function useAudit(enabled: boolean) {

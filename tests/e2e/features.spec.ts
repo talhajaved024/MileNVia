@@ -287,11 +287,11 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
 
-  // Reset two-factor (contract 0.15.0): a recovery code stands in for a lost phone, then a new key replaces the old
+  // Replace authenticator (contract 0.15.0): a recovery code stands in for a lost phone, then a new key replaces the old
   // one and its recovery codes.
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'Reset two-factor' }).click();
-  const reset = page.getByRole('dialog', { name: 'Reset two-factor authentication' });
+  await page.getByRole('button', { name: 'Replace authenticator' }).click();
+  const reset = page.getByRole('dialog', { name: 'Replace authenticator' });
   await reset.getByLabel('Current password').fill(password);
   await reset.getByLabel('Current code or recovery code').fill(firstCodes[0]!.trim());
   await reset.getByRole('button', { name: 'Continue' }).click();
@@ -314,6 +314,32 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.getByText('That code was not accepted. Try again or use a recovery code.')).toBeVisible();
   await page.getByLabel('Verification code').fill(newCodes[0]!.trim());
+  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await expect(page.locator('main h1')).toContainText('Ivy');
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Turn off two-factor' }).click();
+  const disableDialog = page.getByRole('dialog', { name: 'Turn off two-factor authentication?' });
+  await disableDialog.getByLabel('Current password').fill(password);
+  await disableDialog.getByLabel('Current code or recovery code').fill(newCodes[1]!.trim());
+  await disableDialog.getByRole('button', { name: 'Turn off two-factor' }).click();
+  await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Set up' }).click();
+
+  // Re-enroll for the separate administrator-reset scenario.
+  await dialog.getByLabel('Current password').fill(password);
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  const reenrolledSecret = (await dialog.locator('code').innerText()).replace(/\s+/g, '');
+  await dialog.getByLabel('6-digit code').fill(totp(reenrolledSecret));
+  await dialog.getByRole('button', { name: 'Verify' }).click();
+  const loginCode = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').first().innerText();
+  await page.getByLabel(/I saved my recovery codes/).check();
+  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Verification code').fill(loginCode.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
 
@@ -359,4 +385,81 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByRole('link', { name: 'Back to sign in' }).click();
   await expect(page).toHaveURL(/\/login/);
   await ctx.close();
+});
+test('an invited CEO signs in and regains access after reactivation in People', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const admin = await browser.newContext({ storageState: stateFile('ceo') });
+  const owner = await admin.newPage();
+  await owner.goto('/admin');
+  await owner.getByRole('button', { name: 'Invite CEO' }).click();
+  const invite = owner.getByRole('dialog', { name: 'Invite a CEO' });
+  const email = `ceo-${Date.now()}@example.test`;
+  const name = `Invited CEO ${Date.now()}`;
+  const password = 'first CEO password 42';
+  await invite.getByLabel('Name').fill(name);
+  await invite.getByLabel('Email').fill(email);
+  await reserveAccountLink();
+  await invite.getByRole('button', { name: 'Create invitation' }).click();
+  const link = new URL(await owner.getByRole('dialog', { name: 'Invitation link' }).locator('code').innerText());
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await ctx.newPage();
+  await page.goto(link.pathname + link.search);
+  await page.getByLabel('New password').fill(password);
+  await page.getByLabel('Confirm password').fill(password);
+  await reserveRedeem();
+  await page.getByRole('button', { name: 'Set password' }).click();
+  const signIn = async () => {
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.locator('main h1')).toContainText('Invited');
+  };
+  await signIn();
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Set up' }).click();
+  const setup = page.getByRole('dialog', { name: 'Set up two-factor authentication' });
+  await setup.getByLabel('Current password').fill(password);
+  await setup.getByRole('button', { name: 'Continue' }).click();
+  await setup.getByLabel('6-digit code').fill(totp((await setup.locator('code').innerText()).replace(/\s+/g, '')));
+  await setup.getByRole('button', { name: 'Verify' }).click();
+  const list = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(list).toHaveCount(8);
+  const codes = await list.allInnerTexts();
+  await page.getByLabel(/I saved my recovery codes/).check();
+  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('Verification code').fill(codes[0]!.trim());
+  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await expect(page.locator('main h1')).toContainText('Invited');
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Replace authenticator' }).click();
+  const replace = page.getByRole('dialog', { name: 'Replace authenticator' });
+  await replace.getByLabel('Current password').fill(password);
+  await replace.getByLabel('Current code or recovery code').fill(codes[1]!.trim());
+  await replace.getByRole('button', { name: 'Continue' }).click();
+  await expect(replace.locator('code')).toBeVisible();
+  await replace.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Turn off two-factor' }).click();
+  const disable = page.getByRole('dialog', { name: 'Turn off two-factor authentication?' });
+  await disable.getByLabel('Current password').fill(password);
+  await disable.getByLabel('Current code or recovery code').fill(codes[2]!.trim());
+  await disable.getByRole('button', { name: 'Turn off two-factor' }).click();
+  await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
+  await page.goto('/');
+  await owner.reload();
+  const row = owner.getByRole('region', { name: 'Organization' }).getByRole('listitem').filter({ hasText: name });
+  await row.getByRole('button', { name: `Actions for ${name}` }).click();
+  await owner.getByRole('menuitem', { name: 'Deactivate' }).click();
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Deactivate' }).click();
+  await expect(row.getByText('Deactivated')).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/login/);
+  await row.getByRole('button', { name: 'Activate' }).click();
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Activate' }).click();
+  await expect(row.getByRole('button', { name: `Actions for ${name}` })).toBeVisible();
+  await signIn();
+  await ctx.close();
+  await admin.close();
 });

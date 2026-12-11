@@ -1,6 +1,43 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.16.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.18.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## CEO invitation sign-in and account reactivation (2026-12-11, contract 0.18.0)
+
+Production sign-in previously rejected a correct password for an unenrolled CEO. The invitation flow supplies no authenticator, making first sign-in impossible. Under the owner's updated policy, enrolled accounts always prove their factor, and unenrolled accounts of any role may sign in with their password. CEOs can replace or turn off their own authenticator with current password and factor proof. Existing redeemed invitations work without another link. The last-active-CEO safeguard remains enforced.
+
+The CEO-only Activate action in People restores an established user's existing role, password and MFA. A cancelled, never-redeemed invitation returns to pending so an administrator can send a fresh link. Reactivation checks the user version and records an audit event. No migration is needed.
+
+- PASS. Contract drift, API and web typecheck, API and web lint, production web build, 28 API tests and 183 web unit/component tests. Production-mode sign-in and the invite/redeem, deactivate, stale-version, activate and fresh sign-in cases were exercised. Revoked sessions and old invite links remained invalid. The initial sandboxed suite could not spawn two CLI processes; the authorized rerun passed.
+- PASS. All 66 Playwright tests on the production web build and isolated API, including the new CEO invitation, two-factor controls, deactivation and reactivation workflow. Earlier runs exposed timing and ambiguous selectors in browser tests; the final suite passed without retries.
+- PASS. Local 60-second benchmark, 50 sessions, 19,660 reads and 4,915 writes. Read/write p95 was 51.391/55.359 ms, with zero workload errors, integrity OK and one setup login throttled.
+- Pending release gates include owner review and deployment. Verification used isolated accounts and local delivery fixtures.
+
+## Self-service two-factor disable (2026-12-11, contract 0.17.0)
+
+Resumed from Claude's draft contract. Local contract commit `01991f9`. Settings offers authenticator replacement and, for enrolled non-CEO accounts, a separate action to turn off two-factor. The API requires the password and current-factor proof, records an audit entry, removes the enrolled and pending credentials, preserves the caller's session, and requests a security notice when email is configured.
+
+- PASS. Contract drift check, backend and web typecheck, backend and web lint, and production web build.
+- PASS. `npm test` (28), frontend Vitest (183), and `npm run test:browser` against the local production web build and isolated SQLite API (65). The browser covered turning off two-factor, reload with the same session, re-enrollment and the separate CEO reset workflow.
+- PASS. Local 60-second verification with `BENCH_SECONDS=60 npm run bench`, 50 sessions, 19,997 reads and 4,999 writes, p95 46.623/50.239 ms, zero workload errors, integrity OK. One setup login was throttled.
+- Pending release gates include human review and the full target-host workload. Mail notification routing was tested with an injected sender. Live mailbox delivery was not exercised.
+
+## INC-01 / First automatic deployment stopped the API (2026-12-11, Claude Code)
+
+- What happened: the first timer-driven deployment (`cd45ecd`) stopped the API, then the offline `upgrade` failed with
+  `EACCES` on `/srv/apps/api/operator.mjs`, leaving `https://pm.brandmatrix.net/api/*` at 502 until a manual retry. No
+  data changed: the failure came before the snapshot and migrations.
+- Cause: `update.sh` sets `umask 077` (for its private status files) and ran `git checkout` under it, so every file
+  changed by the release was written `0600 root`. Docker `COPY` keeps modes, and the API runs as `node`. The first
+  install worked because its clone was made by hand under the default umask. The local Windows rehearsal and the CI
+  checkout (umask 022) could not show it.
+- Recovery: `chmod -R a+rX /opt/milenvia/repo`, then `milenvia-update --retry`.
+- Fix (defence in depth): `infra/api.Dockerfile` makes `/srv/apps`, `/srv/db` and `/srv/packages` readable whatever the
+  build host's modes; `update.sh` checks out under `umask 022`; CI's VPS-layout job now builds from an owner-only
+  checkout (`chmod -R go-rwx`) and checks `/version.json` is served `no-cache`.
+- PASS. A build context packed with `0600 root` files reproduces `EACCES` with the previous Dockerfile and is readable
+  as `node` with the new one (Docker 29.1.3). After this release is live, reinstall the host copy of `update.sh`
+  (runbook step 8 note).
 
 ## Production deployment (2026-12-11, Claude Code)
 
@@ -10,7 +47,7 @@ Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.16.0 is a
   Checked from outside: `/api/v1/health/ready` `{"ok":true}`, HTTP redirects to HTTPS, CSP/HSTS/Permissions-Policy
   headers present, Whatix still 200.
 - CI on GitHub passed all three jobs for `637d457` and `promote` created `production`. The update and backup timers
-  (runbook step 8) were handed to the owner on 2026-12-11; until they run, the VPS does not follow `production`.
+  (runbook step 8) were enabled on 2026-12-11; the first automatic deployment hit INC-01 above.
 
 ## BE-AUTH-08 / Forgot password and CEO two-factor reset (2026-12-11, Claude Code; contract 0.16.0)
 

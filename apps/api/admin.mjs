@@ -114,8 +114,19 @@ export function admin({
     }
     const u = one(userSelect + " AND public_id=$id", { id: params.user });
     if (u.version !== body.expectedVersion) fail(409, "STALE_VERSION");
+    if (op === "activate") {
+      if (u.active || u.pending) fail(409, "ACCOUNT_NOT_DEACTIVATED");
+      // A revoked invite has no usable password. Restore its pending state so the CEO can send a fresh link.
+      sql(
+        "UPDATE users SET active=(password_hash <> 'deactivated'), password_hash=CASE WHEN password_hash='deactivated' THEN 'invited' ELSE password_hash END, version=version+1,updated_at=? WHERE id=?",
+      ).run(now, u.id);
+      audit(u.public_id);
+      return userDto(
+        one(userSelect + " AND public_id=$id", { id: params.user }),
+      );
+    }
     if (op === "resetUserFactor") {
-      // CEOs keep their factor (production requires it to sign in): they reset their own in Settings, or the
+      // CEOs manage their own factor in Settings, or the
       // operator runs enroll-mfa. The person signs in with their password and sets two-factor up again.
       if (u.id === actor.id || u.role === "ceo") fail(409, "CEO_FACTOR");
       if (!u.active) fail(409, "INACTIVE");

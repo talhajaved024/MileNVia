@@ -182,4 +182,44 @@ test("CEO invites and resends use the persisted mailbox and redeem only the newe
     401,
   );
   await login(app, { email: saved, password: replacementPassword });
+  // A CEO invitation follows the same redemption flow. Cancelled invitations return to pending on activation.
+  const invited = await post("/users/invite", {
+    name: "Second CEO",
+    role: "ceo",
+    email: "second-ceo@example.test",
+  });
+  const account = "/users/" + invited.id;
+  const originalToken = new URL(mailbox.at(-1).link).searchParams.get("token");
+  const revoked = await post(account + "/deactivate", { expectedVersion: 1 });
+  const pending = await post(account + "/activate", {
+    expectedVersion: revoked.version,
+  });
+  assert.equal(pending.active, false);
+  assert.equal(pending.canResendInvite, true);
+  await post("/auth/redeem", { token: originalToken, password }, 400, auth);
+  await post(account + "/resend-invite", { expectedVersion: pending.version });
+  const freshToken = new URL(mailbox.at(-1).link).searchParams.get("token");
+  await post("/auth/redeem", { token: freshToken, password }, 200, auth);
+  const secondCeo = { email: "second-ceo@example.test", password };
+  const priorSession = await login(app, secondCeo);
+  const current = db
+    .prepare("SELECT version FROM users WHERE public_id=?")
+    .get(invited.id);
+  const inactive = await post(account + "/deactivate", {
+    expectedVersion: current.version,
+  });
+  await login(app, secondCeo, 401);
+  await post(account + "/activate", { expectedVersion: current.version }, 409);
+  const restored = await post(account + "/activate", {
+    expectedVersion: inactive.version,
+  });
+  assert.equal(restored.role, "ceo");
+  assert.equal(restored.active, true);
+  await post(account + "/activate", { expectedVersion: restored.version }, 409);
+  assert.equal(
+    (await app.inject({ url: "/api/v1/auth/me", headers: priorSession }))
+      .statusCode,
+    401,
+  );
+  await login(app, secondCeo);
 });

@@ -109,7 +109,7 @@ test('each person appears only in their own tab; CEOs only in the organization s
   const page = await context.newPage();
   await page.goto('/admin?tab=users');
 
-  const ceoRow = organization(page).getByRole('listitem').filter({ hasText: ceoName }); // the row reads "<name> (you)"
+  const ceoRow = organization(page).getByRole('listitem').filter({ has: page.getByText(`${ceoName} (you)`, { exact: true }) }); // the row reads "<name> (you)"
   await expect(ceoRow.getByText('CEO', { exact: true })).toBeVisible();
   await expect(organization(page).getByText(softwarePerson.name)).toHaveCount(0);
 

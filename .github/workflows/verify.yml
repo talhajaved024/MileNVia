@@ -57,6 +57,8 @@ jobs:
           pm=(docker compose -p pm-hostinger-ci -f compose.yaml -f infra/hostinger/compose.yaml)
           "${pm[@]}" config --quiet
           trap '"${pm[@]}" down --volumes --remove-orphans' EXIT
+          # The VPS checkout is owner-only (root, umask 077): the images must still run as their non-root users.
+          chmod -R go-rwx apps db packages infra
           "${pm[@]}" build api edge
           "${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs init
           "${pm[@]}" up -d --no-build --wait --wait-timeout 90
@@ -70,6 +72,8 @@ jobs:
           curl -fsS -D asset.txt -o /dev/null -H "$host" "http://127.0.0.1:8082$asset"
           grep -qi '^cache-control: public, max-age=31536000, immutable' asset.txt
           test "$(curl -s -o /dev/null -w '%{http_code}' -H "$host" http://127.0.0.1:8082/assets/missing-previous-release.js)" = 404
+          curl -fsS -D version.txt -H "$host" http://127.0.0.1:8082/version.json | jq -e '.build | type == "string"'
+          grep -qi '^cache-control: no-cache' version.txt
   # Moves the `production` branch to this main commit once every job above passed. The VPS updater
   # (infra/hostinger/update.sh) deploys only `production`, so an unverified commit never reaches users.
   promote:

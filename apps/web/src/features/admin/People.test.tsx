@@ -263,7 +263,7 @@ describe('Invitation delivery and resend (0.12.0, BE-INV-01)', () => {
     expect(within(pendingRow).queryByText('Deactivated')).toBeNull();
     expect(within(goneRow).getByText('Dee Gone')).toBeInTheDocument();
     expect(within(goneRow).getByText('Deactivated')).toBeInTheDocument();
-    expect(within(goneRow).queryByRole('button')).toBeNull();
+    expect(within(goneRow).getByRole('button', { name: 'Activate' })).toBeInTheDocument();
     await expectNoAxeViolations(container);
     const confirm = await openResend();
     expect(within(confirm).getByText(/previous link stops working/)).toBeInTheDocument();

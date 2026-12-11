@@ -100,7 +100,7 @@ test(
     await cli("bootstrap", email);
     await assert.rejects(cli("bootstrap", email));
     await start();
-    await login(undefined, 401);
+    await login(undefined, 200);
     const enrolled = await cli("enroll-mfa", email);
     const codes = enrolled.stdout
       .trim()
@@ -109,7 +109,7 @@ test(
       .split(/\s+/);
     assert.equal(codes.length, 8);
     // A lost authenticator: enroll-mfa again replaces the factor and its recovery codes. reset-mfa refuses the CEO,
-    // who cannot sign in without a factor in production.
+    // whose local operator recovery uses replacement.
     await assert.rejects(cli("reset-mfa", email), /use enroll-mfa/);
     const replaced = await cli("enroll-mfa", email);
     const newCodes = replaced.stdout

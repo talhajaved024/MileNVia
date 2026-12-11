@@ -19,7 +19,7 @@ db.function("pm_today", (zone) => {
     );
   return zones.get(zone).format(new Date());
 });
-const execute = domain(db, workerData.secret, workerData.production);
+const execute = domain(db, workerData.secret);
 parentPort.on("message", ({ id, operation, args, sent }) => {
   try {
     if (operation === "close") {

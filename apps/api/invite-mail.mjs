@@ -24,6 +24,10 @@ export function gmailAccountLinkSender({ GMAIL_USER, GMAIL_APP_PASSWORD }) {
       "Reset your Mile & Via password",
       `Someone asked to reset the password of your Mile&Via account from the sign-in page. Open this link to choose a new password. It expires in one hour and can be used once.\n\nIf you did not ask for this, ignore this email: your password stays the same.\n\n${link}`,
     ],
+    "factor-disabled": (link) => [
+      "Two-factor authentication was turned off on your Mile & Via account",
+      `Your account now uses password-only sign-in. If you did not turn off two-factor authentication, contact your administrator immediately. You can enable it again in Settings → Security.\n\n${link}`,
+    ],
     "factor-reset": (link) => [
       "Two-factor authentication was reset on your Mile & Via account",
       `Your administrator reset two-factor authentication on your Mile&Via account, for example after a lost phone. Sign in with your password and set it up again in Settings → Security.\n\nIf you did not ask for this, contact your administrator at once.\n\n${link}`,

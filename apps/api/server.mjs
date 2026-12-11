@@ -407,12 +407,13 @@ export async function build({
           };
           if (
             id === "enrollFactor" ||
+            id === "disableFactor" ||
             id === "resetFactor" ||
             id === "resetUserFactor" ||
             id === "changePassword"
           ) {
             const changing = id === "changePassword",
-              resetting = id === "resetFactor",
+              resetting = id === "resetFactor" || id === "disableFactor",
               factorFailures = "factor-reset:" + session;
             throttle(id + ":" + session, 5);
             // A reset also needs the current factor: at most 3 wrong codes per 15 minutes. A session already passed
@@ -462,12 +463,26 @@ export async function build({
                   );
                   return user;
                 }
-                return await db.call(id, {
+                const result = await db.call(id, {
                   session,
                   requestId: req.id,
                   verifiedHash: password_hash,
                   body: resetting ? { otp: req.body.otp } : undefined,
                 });
+                if (id === "disableFactor") {
+                  sendAccountLink?.(
+                    result.email,
+                    new URL("/login", origin).href,
+                    "factor-disabled",
+                  ).catch(() =>
+                    req.log.warn(
+                      { requestId: req.id },
+                      "Two-factor disable notice unconfirmed",
+                    ),
+                  );
+                  return { ok: true };
+                }
+                return result;
               } catch (error) {
                 if (resetting && error?.code === "INVALID_FACTOR")
                   bucket(factorFailures, 900000).count++;

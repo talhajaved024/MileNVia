@@ -29,7 +29,15 @@ test("an enrolled user resets two-factor with the password and the current facto
     file = join(dir, "db.sqlite"),
     db = database(file, true),
     accounts = await seed(db),
-    app = await build({ file, secret: token(), origin });
+    notices = [],
+    app = await build({
+      file,
+      secret: token(),
+      origin,
+      sendAccountLink: async (email, link, purpose) => {
+        notices.push({ email, link, purpose });
+      },
+    });
   t.after(async () => {
     await app.close();
     db.close();
@@ -122,6 +130,25 @@ test("an enrolled user resets two-factor with the password and the current facto
   // Three wrong codes in 15 minutes stop further attempts, even with a valid recovery code, which stays unused.
   for (let i = 0; i < 3; i++)
     assert.equal((await reset("000000", 403)).error.code, "INVALID_FACTOR");
-  assert.equal((await reset(newCodes[1], 429)).error.code, "LIMIT");
+  const disable = (otp, status = 200) =>
+    api("/disable", { password: me.password, otp }, status);
+  assert.equal((await disable(newCodes[1], 429)).error.code, "LIMIT");
   assert.equal((await api("")).recoveryCodesRemaining, 7);
+  headers = await signIn(newCodes[2]);
+  await reset(newCodes[3], 200);
+  assert.deepEqual(await disable(newCodes[4]), { ok: true });
+  assert.deepEqual(await api(""), {
+    enrolled: false,
+    recoveryCodesRemaining: 0,
+  });
+  assert.equal(db.prepare("SELECT count(*) n FROM pending_mfa").get().n, 0);
+  assert.deepEqual(notices, [
+    {
+      email: me.email,
+      link: new URL("/login", origin).href,
+      purpose: "factor-disabled",
+    },
+  ]);
+  headers = await signIn(undefined);
+  assert.equal((await disable(newCodes[5], 409)).error.code, "NOT_ENROLLED");
 });

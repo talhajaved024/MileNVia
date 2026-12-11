@@ -304,14 +304,16 @@ test("all six software roles exercise each authenticated software operation at i
       );
     });
     const resetProof = {};
-    check("resetFactor", true, {}, resetProof, factorContext, () => {
+    const prepareFactor = () => {
       const key = randomBytes(20);
       db.prepare("INSERT INTO mfa_credentials VALUES(?,?,-1)").run(
         self.id,
         seal(key, secret),
       );
       resetProof.otp = totp(key, Math.floor(Date.now() / 30000));
-    });
+    };
+    check("resetFactor", true, {}, resetProof, factorContext, prepareFactor);
+    check("disableFactor", true, {}, resetProof, factorContext, prepareFactor);
     const notification = db
       .prepare(
         "SELECT public_id FROM notifications WHERE recipient_id=? ORDER BY id LIMIT 1",
@@ -336,6 +338,9 @@ test("all six software roles exercise each authenticated software operation at i
       db.prepare(
         "UPDATE users SET active=0,password_hash='invited' WHERE public_id=?",
       ).run(spare);
+    });
+    check("activate", chief, { user: spare }, v, {}, () => {
+      db.prepare("UPDATE users SET active=0 WHERE public_id=?").run(spare);
     });
     for (const op of ["resetToken", "deactivate", "changeRole"])
       check(op, chief, { user: spare }, { ...v, role: "senior" });

@@ -36,7 +36,9 @@ status() {
 }
 status attempt
 echo "Deploying $target"
-git -C repo checkout --quiet --detach "$target"
+# The checkout gets ordinary modes (umask 077 above keeps only our own status files private): the code is public, the
+# containers run as a non-root user, and /opt/milenvia itself stays root-only.
+(umask 022 && git -C repo checkout --quiet --detach "$target")
 compose=(docker compose --env-file /opt/milenvia/.env -p milenvia -f repo/compose.yaml -f repo/infra/hostinger/compose.yaml)
 "${compose[@]}" config --quiet
 "${compose[@]}" build api edge
@@ -46,9 +48,10 @@ compose=(docker compose --env-file /opt/milenvia/.env -p milenvia -f repo/compos
 "${compose[@]}" run --rm -T --no-deps api node apps/api/operator.mjs upgrade "/backups/pre-${target:0:12}-$(date -u +%Y%m%dT%H%M%SZ)"
 "${compose[@]}" up -d --no-build --wait --wait-timeout 90 api edge
 for attempt in {1..20}; do
-  if curl -fsS --max-time 4 -H "Host: $domain" http://127.0.0.1:8082/api/v1/health/ready |
-      python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' &&
-      curl -fsS --max-time 4 -H "Host: $domain" http://127.0.0.1:8082/ | grep -iq '</html>'; then
+  # Quiet while the containers start: early attempts are refused or answer empty, which is expected.
+  if curl -fsS --max-time 4 -H "Host: $domain" http://127.0.0.1:8082/api/v1/health/ready 2>/dev/null |
+      python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' 2>/dev/null &&
+      curl -fsS --max-time 4 -H "Host: $domain" http://127.0.0.1:8082/ 2>/dev/null | grep -iq '</html>'; then
     status live
     # Keep the 10 newest pre-upgrade snapshots; every deployment adds one.
     "${compose[@]}" exec -T api sh -c 'cd /backups && ls -1d pre-* 2>/dev/null | sort -t- -k3 | head -n -10 | xargs -r rm -rf --' || true

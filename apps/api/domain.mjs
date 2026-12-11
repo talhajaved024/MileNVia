@@ -23,7 +23,7 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { transaction } from "./database.ts";
 import { fail, hash, mac, equal, token } from "./security.ts";
 
-export function domain(db, secret, production = false) {
+export function domain(db, secret) {
   const statements = new Map();
   function sql(query) {
     if (!statements.has(query)) statements.set(query, db.prepare(query));
@@ -79,17 +79,10 @@ export function domain(db, secret, production = false) {
     if (op === "issue")
       return transaction(db, () => {
         const user = sql(
-          "SELECT id,role FROM users WHERE active=1 AND public_id=? AND password_hash=?",
+          "SELECT id FROM users WHERE active=1 AND public_id=? AND password_hash=?",
         ).get(ctx.user, ctx.verifiedHash);
         if (!user) fail(401, "UNAUTHENTICATED");
-        verifyFactor(
-          db,
-          user.id,
-          secret,
-          ctx.otp,
-          production && user.role === "ceo",
-          now,
-        );
+        verifyFactor(db, user.id, secret, ctx.otp, false, now);
         sql(
           "INSERT INTO replaced_sessions(token_hash,expires_at) SELECT token_hash,absolute_until FROM sessions WHERE user_id=? AND idle_until>? AND absolute_until>?",
         ).run(user.id, now, now);
@@ -173,7 +166,7 @@ export function domain(db, secret, production = false) {
         fail(409, "ALREADY_ENROLLED");
       return pendingFactor();
     }
-    if (op === "resetFactor") {
+    if (op === "resetFactor" || op === "disableFactor") {
       if (
         !ctx.verifiedHash ||
         sql("SELECT password_hash FROM users WHERE id=?").get(actor.id)
@@ -192,6 +185,21 @@ export function domain(db, secret, production = false) {
         throw error;
       }
       audit(actor.public_id);
+      if (op === "disableFactor") {
+        for (const table of [
+          "mfa_credentials",
+          "pending_mfa",
+          "recovery_codes",
+        ])
+          sql(`DELETE FROM ${table} WHERE user_id=?`).run(actor.id);
+        sql("DELETE FROM sessions WHERE user_id=? AND token_hash<>?").run(
+          actor.id,
+          session,
+        );
+        return sql(
+          "UPDATE users SET version=version+1,updated_at=? WHERE id=? RETURNING email",
+        ).get(now, actor.id);
+      }
       return pendingFactor();
     }
     if (op === "confirmFactor") {
@@ -776,6 +784,7 @@ export function domain(db, secret, production = false) {
         "users",
         "invite",
         "resendInvite",
+        "activate",
         "deactivate",
         "changeRole",
         "changeSpecialty",
