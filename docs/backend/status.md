@@ -1,6 +1,6 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.15.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.16.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
 
 ## Production deployment (2026-12-11, Claude Code)
 
@@ -11,6 +11,29 @@ Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.15.0 is a
   headers present, Whatix still 200.
 - CI on GitHub passed all three jobs for `637d457` and `promote` created `production`. The update and backup timers
   (runbook step 8) were handed to the owner on 2026-12-11; until they run, the VPS does not follow `production`.
+
+## BE-AUTH-08 / Forgot password and CEO two-factor reset (2026-12-11, Claude Code; contract 0.16.0)
+
+- `POST /auth/forgot-password` (`forgotPassword`, public, pre-sign-in CSRF like login). If the email belongs to an
+  **active** account, the server issues a one-hour single-use reset token (replacing earlier unused reset links) and
+  emails `/redeem?token=…` with its own wording ("ignore this email if you did not ask"). Invitees and deactivated
+  people get nothing. The answer is always `200 {ok: true}`, and the email is sent without awaiting SMTP, so neither
+  the answer nor its timing reveals whether an account exists. Limits: 10 requests per address per 15 minutes (`429`),
+  at most 3 emails per account per hour (further requests answer normally and send nothing). Without Gmail
+  configured nothing is sent. Two-factor still applies after the new password is set.
+- `POST /users/{user}/mfa-reset` (`resetUserFactor`, CEO only) with `{expectedVersion, password}`: the CEO's own
+  password is checked (Argon2 slot, 5 per minute). Removes the person's authenticator, recovery codes and pending
+  setup, ends their sessions, increments the version, writes the audit log and emails them a notice. Refused with
+  `409 CEO_FACTOR` for any CEO account, including the caller (production CEOs need a factor to sign in; they reset in
+  Settings or the operator runs `enroll-mfa`), `409 NOT_ENROLLED`, `INACTIVE`, `STALE_VERSION`.
+- `User.mfaEnrolled` (always sent) tells People whether to offer the action.
+- PASS. `npm test` 28/28 with the new `forgot-password.test.mjs` (CSRF required, unknown address answered alike
+  without email, newest link only, redeem then sign in with the new password, 3-per-hour cap, invitees and deactivated
+  accounts ignored, per-address 429; CEO reset: non-CEO and wrong password 403, stale version, CEO_FACTOR, factor and
+  sessions removed, notice emailed, the person signs in with the password alone and can enroll again).
+  `role-matrix.test.mjs` covers `resetUserFactor`; `invite-mail.test.mjs` the two new email texts. `typecheck`,
+  `lint`, `contracts:check` PASS. Playwright 64/64 (`npm run test:browser`, 2026-12-11): CEO reset in People, password-only
+  sign-in afterwards, Forgot password from the sign-in page.
 
 ## BE-AUTH-07 / Self-service two-factor reset (2026-12-11, Claude Code; contract 0.15.0)
 

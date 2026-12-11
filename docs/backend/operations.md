@@ -38,7 +38,9 @@ docker compose ps
 ### Lost authenticator
 
 A person who still has their authenticator or one recovery code resets two-factor themselves: Settings → Security →
-Reset two-factor. If they have lost both, the operator on the host either:
+Reset two-factor. If they have lost both, the CEO removes it in the app: Admin → People → the person's actions →
+Reset two-factor (confirmed with the CEO's password; not available for CEO accounts). For a CEO, or without the app,
+the operator on the host either:
 
 - replaces the factor and prints a new key and eight recovery codes to hand over privately (any account; the only
   option for the production CEO, who cannot sign in without a factor):

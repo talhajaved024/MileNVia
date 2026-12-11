@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { apiAs, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
+import { apiAs, credentials, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
 
 /*
  * Real-API workflows for the 0.6.0 slices: board drag/keyboard moves, list filters + bulk transition,
@@ -220,16 +220,17 @@ function totp(secret: string, at = Date.now()): string {
   return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0');
 }
 
-test('invite → redeem → sign in → enroll MFA → sign in with a one-time code → reset MFA', async ({ browser }) => {
-  test.setTimeout(150_000);
+test('invite → redeem → sign in → enroll MFA → sign in with a one-time code → reset MFA → CEO reset → forgot password', async ({ browser }) => {
+  test.setTimeout(180_000);
   const admin = await browser.newContext({ storageState: stateFile('ceo') });
   const adminPage = await admin.newPage();
   const email = `e2e-${Date.now()}@example.test`;
   const password = 'correct horse battery staple 42';
+  const name = `Ivy Invitee ${Date.now().toString(36)}`; // unique, so People shows one row for this run
   await adminPage.goto('/admin');
   await adminPage.getByRole('button', { name: 'Invite', exact: true }).click();
   const invite = adminPage.getByRole('dialog', { name: 'Invite a person' });
-  await invite.getByLabel('Name').fill('Ivy Invitee');
+  await invite.getByLabel('Name').fill(name);
   await invite.getByLabel('Email').fill(email);
   await invite.getByLabel('Role').selectOption({ label: 'Junior Developer' }); // 0.10.0: no default role
   await reserveAccountLink();
@@ -315,5 +316,47 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByLabel('Verification code').fill(newCodes[0]!.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
+
+  // The CEO removes Ivy's two-factor from People with the CEO's own password (contract 0.16.0).
+  const ceoCtx = await browser.newContext({ storageState: stateFile('ceo') });
+  const ceoPage = await ceoCtx.newPage();
+  await ceoPage.goto('/admin?tab=users&dept=software');
+  const people = ceoPage.getByRole('list', { name: 'Software Development people' });
+  await expect(people).toBeVisible();
+  const actions = people.getByRole('button', { name: `Actions for ${name}` });
+  while ((await actions.count()) === 0) {
+    const shown = await people.getByRole('listitem').count();
+    await ceoPage.getByRole('button', { name: 'More Software Development people' }).click();
+    await expect(people.getByRole('listitem')).not.toHaveCount(shown);
+  }
+  await actions.click();
+  await ceoPage.getByRole('menuitem', { name: /Reset two-factor/ }).click();
+  const factorDialog = ceoPage.getByRole('dialog', { name: `Reset two-factor for ${name}?` });
+  await factorDialog.getByLabel('Your password').fill(credentials().ceo!.password);
+  await factorDialog.getByRole('button', { name: 'Reset two-factor' }).click();
+  await expect(ceoPage.getByText('Two-factor reset', { exact: true })).toBeVisible();
+  await ceoCtx.close();
+
+  // Ivy was signed out; the password alone signs in now, and Settings offers Set up again.
+  await page.goto('/settings');
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  // Sign-in returns to the page that asked for it (Settings), which offers Set up again.
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(page.getByRole('button', { name: 'Set up' })).toBeVisible();
+
+  // Forgot password from the sign-in page (contract 0.16.0): the neutral confirmation, whatever the address.
+  await page.context().clearCookies();
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await expect(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible();
+  await expect(page.getByLabel('Email')).toHaveValue(email);
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to sign in' }).click();
+  await expect(page).toHaveURL(/\/login/);
   await ctx.close();
 });

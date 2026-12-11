@@ -1,4 +1,4 @@
-import { Building2, Copy, KeyRound, MailPlus, MoreHorizontal, UserPlus, UserX, Wrench } from 'lucide-react';
+import { Building2, Copy, KeyRound, MailPlus, MoreHorizontal, ShieldOff, UserPlus, UserX, Wrench } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -259,6 +259,41 @@ function SpecialtyDialog({ user, onClose }: { user: User; onClose: () => void })
   );
 }
 
+/**
+ * CEO removes another person's two-factor (contract 0.16.0), e.g. after a lost phone. The CEO confirms with their own
+ * password; the person is signed out, emailed a notice, and sets two-factor up again in Settings after signing in.
+ */
+function ResetFactorDialog({ user, onClose }: { user: User; onClose: () => void }) {
+  const { resetFactor } = useUserActions();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string>();
+  const submit = () => {
+    if (!password) return setError('Enter your password to confirm.');
+    setError(undefined);
+    resetFactor.mutate({ user, password }, {
+      onSuccess: (saved) => { toast.success('Two-factor reset', `${saved.name} is signed out and can set it up again after signing in with their password.`); onClose(); },
+      onError: (e) => {
+        if (isApiError(e, 'forbidden')) setError('Your password is incorrect.');
+        else if (isApiError(e, 'conflict')) { toast.error('Two-factor not reset', describeError(e).message); onClose(); }
+        else reportWriteError(e, 'Two-factor not reset');
+      },
+    });
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !resetFactor.isPending && onClose()}>
+      <DialogContent title={`Reset two-factor for ${user.name}?`}
+        description="Their authenticator and recovery codes stop working and they are signed out. They sign in with their password alone, then set up two-factor again in Settings → Security. They are told by email. Do this only after confirming who asked, for example a lost phone."
+        footer={<><Button onClick={onClose} disabled={resetFactor.isPending}>Cancel</Button><Button variant="danger" type="submit" form="reset-factor-form" loading={resetFactor.isPending}>Reset two-factor</Button></>}>
+        <form id="reset-factor-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <Field label="Your password" error={error}>
+            {(p) => <Input {...p} type="password" autoComplete="current-password" maxLength={256} value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />}
+          </Field>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** One server-filtered list (`GET /users?domain=`), with its own cursor and row actions limited to the domain. */
 const LINK_ACTION = {
   resend: {
@@ -317,6 +352,7 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
   const [linkFor, setLinkFor] = useState<{ user: User; kind: 'resend' | 'reset' } | null>(null);
   const coolingDown = cooldown.active;
   const [specialtyFor, setSpecialtyFor] = useState<User | null>(null);
+  const [factorFor, setFactorFor] = useState<User | null>(null);
   const items = flattenPages(users.data);
   const label = DOMAIN_LABEL[domain];
 
@@ -362,6 +398,8 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
                       ) : null}
                       {specialties ? <MenuItem onSelect={() => setSpecialtyFor(u)}><Wrench aria-hidden="true" /> {u.specialty ? 'Change specialty…' : 'Set specialty…'}</MenuItem> : null}
                       <MenuItem disabled={coolingDown} onSelect={() => setLinkFor({ user: u, kind: 'reset' })}><KeyRound aria-hidden="true" /> Send password reset email…</MenuItem>
+                      {/* CEOs keep their factor (production requires it): they reset their own in Settings. */}
+                      {u.mfaEnrolled && u.role !== 'ceo' && u.id !== identity.id ? <MenuItem onSelect={() => setFactorFor(u)}><ShieldOff aria-hidden="true" /> Reset two-factor…</MenuItem> : null}
                       {u.id !== identity.id ? <MenuItem tone="danger" onSelect={() => setDeactivating(u)}><UserX aria-hidden="true" /> Deactivate</MenuItem> : null}
                       </> : null}
                     </MenuContent>
@@ -380,6 +418,7 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
           onConfirm={() => changeRole.mutateAsync(roleFor).then(() => toast.success('Role changed'), (e) => { reportAccountError(e, 'Role not changed', domain === 'marketing'); throw e; })} />
       ) : null}
       {specialtyFor ? <SpecialtyDialog user={specialtyFor} onClose={() => setSpecialtyFor(null)} /> : null}
+      {factorFor ? <ResetFactorDialog user={factorFor} onClose={() => setFactorFor(null)} /> : null}
       {deactivating ? (
         <ConfirmDialog open onOpenChange={(o) => !o && setDeactivating(null)} title={`Deactivate ${deactivating.name}?`}
           description="They are signed out and can no longer sign in. Their history is kept. Reassign their open work first if the server asks."

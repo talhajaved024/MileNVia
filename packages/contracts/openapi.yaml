@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.15.0",
+    "version": "0.16.0",
     "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
@@ -2157,6 +2157,89 @@
         "description": "CEO issues a one-hour single-use password reset and attempts delivery to the registered mailbox. HTTP 200 reports accepted, unconfirmed or manual delivery."
       }
     },
+    "/users/{user}/mfa-reset": {
+      "post": {
+        "operationId": "resetUserFactor",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "description": "CEO removes another active person's two-factor authentication, for example after a lost phone, so they sign in with their password and set it up again in Settings. Requires the CEO's own password. Deletes the person's authenticator, recovery codes and pending setup, ends their sessions, increments the user version and notifies them by email when mail is configured. 403 FORBIDDEN for a wrong password or a non-CEO; 409 NOT_ENROLLED, INACTIVE, STALE_VERSION; 409 CEO_FACTOR for a CEO account (CEOs reset their own in Settings, or the operator runs enroll-mfa) and for the caller's own account."
+      }
+    },
     "/auth/redeem": {
       "post": {
         "operationId": "redeem",
@@ -2222,6 +2305,68 @@
             }
           }
         }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "operationId": "forgotPassword",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "description": "Public, with the pre-sign-in CSRF token (GET /auth/csrf). If the email belongs to an active account, a one-hour single-use password-reset link is emailed to it, replacing any earlier unused reset link. The answer is the same 200 {ok: true} whether or not the email is registered, so the form cannot be used to discover accounts. No email is sent when mail delivery is not configured. 429 after 10 requests per address in 15 minutes; at most 3 emails per account per hour (further requests are answered normally and send nothing). Redeem the link with POST /auth/redeem. Two-factor is unchanged: an enrolled account still needs its code to sign in."
       }
     },
     "/me/preferences": {
@@ -8196,6 +8341,10 @@
           },
           "canResendInvite": {
             "type": "boolean"
+          },
+          "mfaEnrolled": {
+            "type": "boolean",
+            "description": "Whether the person has two-factor authentication set up (always present from 0.16.0)."
           }
         },
         "required": [

@@ -1,4 +1,10 @@
-# API handoff 0.13.0 (patched to 0.13.1, 0.14.0, then 0.15.0)
+# API handoff 0.13.0 (patched to 0.13.1, 0.14.0, 0.15.0, then 0.16.0)
+
+0.16.0 (2026-12-11, Claude Code): `POST /auth/forgot-password` (`forgotPassword`, public with the pre-sign-in CSRF
+token, body `{email}`) always answers `200 {ok: true}` and emails a reset link only to an active account. `POST
+/users/{user}/mfa-reset` (`resetUserFactor`, CEO, body `{expectedVersion, password}`) removes another person's
+two-factor and returns the `User`; `409 CEO_FACTOR` for CEO accounts. `User.mfaEnrolled` is new. See
+`docs/backend/status.md` BE-AUTH-08.
 
 0.15.0 (2026-12-11, Claude Code): `POST /auth/mfa/reset` (`resetFactor`, body `{password, otp}` where `otp` is a
 current authenticator code or an unused recovery code) returns an `Enrollment` for a replacement key. Confirm it with

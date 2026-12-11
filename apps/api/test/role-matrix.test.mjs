@@ -339,6 +339,11 @@ test("all six software roles exercise each authenticated software operation at i
     });
     for (const op of ["resetToken", "deactivate", "changeRole"])
       check(op, chief, { user: spare }, { ...v, role: "senior" });
+    check("resetUserFactor", chief, { user: spare }, v, factorContext, () => {
+      db.prepare(
+        "INSERT INTO mfa_credentials SELECT id,'sealed',-1 FROM users WHERE public_id=?",
+      ).run(spare);
+    });
     check(
       "changeSpecialty",
       chief,

@@ -1,9 +1,29 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.15.0** (see `handoff-requests.md` for hashes) ·
+Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.16.0** (see `handoff-requests.md` for hashes) ·
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
 
+> **2026-12-11, two-factor QR code (no contract change):** setup and reset show a QR code of the standard
+> `otpauth://totp/…` key URI first; the typed key, Copy key and *Open in authenticator app* stay below for devices
+> that cannot scan. The code is drawn locally as SVG from the `uqr` 0.1.3 module grid (MIT, no dependencies, only in
+> the lazy Settings chunk, +~10 KB gzip there; initial JS unchanged at 188.2 KB), so the secret never goes to an online
+> QR service and no library HTML is injected. An independent decoder (`jsQR` 1.4.0, outside the repository) read the
+> rendered grid back to the exact key URI. New dependency in `apps/web/package.json`, root lockfile updated (adds only
+> `node_modules/uqr`), `npm audit` 0 vulnerabilities. `qr-code.test.tsx` (key URI format, drawn grid equals encoded
+> grid, axe clean); `Security.test.tsx` checks the QR and the URI. Web `test` 179/179, `typecheck`, `lint`, `build`,
+> `bundle:report` PASS. Playwright 64/64. NOT RUN: a scan with a real phone (owner, after deployment).
+>
+> **2026-12-11, contract 0.16.0 (forgot password and CEO two-factor reset, BE-AUTH-08):** `/login` has **Forgot
+> password?**, which opens the public `/forgot-password` page with the typed email. It shows the same "Check your
+> email" confirmation for any address (the server never reveals whether an account exists) and a wait message on 429.
+> An expired link on `/redeem` now points to Forgot password. Admin → People offers **Reset two-factor…** for enrolled
+> people outside the CEO role; the dialog asks for the CEO's password and shows a wrong one on the field.
+> `ForgotPasswordPage.test.tsx` (3, axe clean), `People.test.tsx` (2 new, axe clean); `features.spec.ts` continues the
+> MFA journey with the CEO reset in People, a password-only sign-in, and Forgot password from the sign-in page. Web
+> `test` 177/177, `typecheck`, `lint`, `build`, `bundle:report` 188.2 KB PASS. Playwright PASS 64/64 with no retries (`npm run test:browser`, fresh API, with the QR
+> code).
+>
 > **2026-12-11, contract 0.15.0 (two-factor reset, BE-AUTH-07):** Settings → Security shows **Reset two-factor** once
 > enrolled. The dialog asks for the password and a current code or a recovery code (lost phone), then shows the new
 > key; confirming it shows eight new recovery codes and signs out everywhere, as enrollment does. The old

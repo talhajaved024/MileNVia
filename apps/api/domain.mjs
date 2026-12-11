@@ -21,7 +21,7 @@ import { planning } from "./planning.mjs";
 import { verifyFactor, seal, unseal, totp, base32 } from "./mfa.ts";
 import { randomUUID, randomBytes } from "node:crypto";
 import { transaction } from "./database.ts";
-import { fail, hash, mac, equal } from "./security.ts";
+import { fail, hash, mac, equal, token } from "./security.ts";
 
 export function domain(db, secret, production = false) {
   const statements = new Map();
@@ -50,6 +50,27 @@ export function domain(db, secret, production = false) {
           "INSERT INTO audit_logs(actor_id,action,target,request_id,occurred_at) SELECT id,?,public_id,?,? FROM users WHERE id=?",
         ).run(v.purpose, requestId, now, v.user_id);
         return { ok: true };
+      });
+    if (op === "forgotPassword")
+      return transaction(db, () => {
+        // Only active accounts: invitees use their invitation, deactivated people cannot sign in.
+        const u = sql(
+          "SELECT id,public_id,email FROM users WHERE active=1 AND email=?",
+        ).get(ctx.email);
+        if (!u) return null;
+        const raw = token();
+        sql("DELETE FROM auth_tokens WHERE user_id=? AND purpose='reset'").run(
+          u.id,
+        );
+        sql("INSERT INTO auth_tokens VALUES(?,?,'reset',?,NULL)").run(
+          hash(raw),
+          u.id,
+          now + 3600000,
+        );
+        sql(
+          "INSERT INTO audit_logs(actor_id,action,target,request_id,occurred_at) VALUES(?,'forgotPassword',?,?,?)",
+        ).run(u.id, u.public_id, requestId, now);
+        return { email: u.email, token: raw };
       });
     if (op === "credentials")
       return sql(
@@ -759,6 +780,7 @@ export function domain(db, secret, production = false) {
         "changeRole",
         "changeSpecialty",
         "resetToken",
+        "resetUserFactor",
         "audit",
         "preferences",
         "updatePreferences",
@@ -766,6 +788,7 @@ export function domain(db, secret, production = false) {
     )
       return admin({
         ...shared,
+        verifiedHash: ctx.verifiedHash,
         query,
         specialties: contract["x-primary-specialties"],
       });

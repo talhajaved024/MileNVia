@@ -301,7 +301,8 @@ export async function build({
           }
           if (method !== "get") {
             if (req.headers.origin !== origin) fail(403, "BAD_ORIGIN");
-            const pre = id === "login" || id === "redeem",
+            const pre =
+                id === "login" || id === "redeem" || id === "forgotPassword",
               value = pre ? cookies[PRE] : session;
             if (
               !value ||
@@ -313,6 +314,31 @@ export async function build({
               fail(403, "BAD_CSRF");
             if (id !== "upload" && !body && req.body !== undefined)
               fail(400, "INVALID_REQUEST");
+          }
+          if (id === "forgotPassword") {
+            throttle("forgot:" + client(req.ip), 10, 900000);
+            const email = req.body.email.trim().toLowerCase(),
+              mailbox = "forgot-mail:" + hash(email);
+            // At most 3 reset emails per account per hour. Counted for every address, registered or not, and
+            // answered like any other request, so neither the limit nor the answer reveals whether an account exists.
+            if (exhausted(mailbox, 3)) return { ok: true };
+            bucket(mailbox, 3600000).count++;
+            const issued = await db.call("forgotPassword", {
+              email,
+              requestId: req.id,
+            });
+            if (issued && sendAccountLink) {
+              const link = new URL("/redeem", origin);
+              link.searchParams.set("token", issued.token);
+              // Not awaited: a registered address must not answer more slowly than an unknown one.
+              sendAccountLink(issued.email, link.href, "forgot").catch(() =>
+                req.log.warn(
+                  { requestId: req.id },
+                  "Password reset email unconfirmed",
+                ),
+              );
+            }
+            return { ok: true };
           }
           if (id === "redeem") {
             throttle("redeem:" + client(req.ip), 10);
@@ -382,6 +408,7 @@ export async function build({
           if (
             id === "enrollFactor" ||
             id === "resetFactor" ||
+            id === "resetUserFactor" ||
             id === "changePassword"
           ) {
             const changing = id === "changePassword",
@@ -414,6 +441,27 @@ export async function build({
                 return result;
               }
               try {
+                if (id === "resetUserFactor") {
+                  const { email, ...user } = await db.call(id, {
+                    session,
+                    requestId: req.id,
+                    verifiedHash: password_hash,
+                    params: req.params,
+                    body: { expectedVersion: req.body.expectedVersion },
+                  });
+                  // Tell the person, so a reset they did not ask for does not go unnoticed. Best effort.
+                  sendAccountLink?.(
+                    email,
+                    new URL("/login", origin).href,
+                    "factor-reset",
+                  ).catch(() =>
+                    req.log.warn(
+                      { requestId: req.id },
+                      "Two-factor reset notice unconfirmed",
+                    ),
+                  );
+                  return user;
+                }
                 return await db.call(id, {
                   session,
                   requestId: req.id,

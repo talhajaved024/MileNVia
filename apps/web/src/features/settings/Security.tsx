@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { stashRecoveryCodes } from '@/auth/recovery-codes';
 import { NEW_PASSWORD_HINT, newPasswordError } from '@/auth/password-policy';
 import { useEndLocalSession, useIdentity } from '@/auth/session';
+import { otpauthUri, QrCode } from './qr-code';
 import { APP_NAME } from '@/layout/Logo';
 import { Badge } from '@/design-system/badge';
 import { Button } from '@/design-system/button';
@@ -37,6 +38,7 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const starting = reset ? replace.isPending : enroll.isPending;
+  const uri = step.kind === 'code' ? otpauthUri(step.secret, APP_NAME, identity.name) : '';
 
   const submitPassword = () => {
     if (!password) return setError('Enter your current password.');
@@ -71,8 +73,8 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
               ? 'Confirm your password and your current authenticator. If you lost your phone, use one of your recovery codes instead. Your current authenticator keeps working until you finish.'
               : 'Confirm your password to begin.'
             : reset
-              ? 'Add the new key to your authenticator app, then enter the code it shows. Your old key and recovery codes will stop working, you will be signed out everywhere and shown new recovery codes.'
-              : 'Add the key to an authenticator app, then enter the code it shows. You will be signed out everywhere and shown recovery codes.'
+              ? 'Scan the new QR code with your authenticator app, then enter the code it shows. Your old key and recovery codes will stop working, you will be signed out everywhere and shown new recovery codes.'
+              : 'Scan the QR code with an authenticator app, then enter the code it shows. You will be signed out everywhere and shown recovery codes.'
         }
         footer={
           step.kind === 'password' ? <><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="mfa-form" loading={starting}>Continue</Button></>
@@ -92,14 +94,19 @@ function EnrollDialog({ onClose, reset = false }: { onClose: () => void; reset?:
             </>
           ) : (
             <>
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-2 p-3">
-                <span className="text-sm text-muted">Setup key (time-based, 6 digits)</span>
+              <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-surface-2 p-3 text-center">
+                <span className="text-sm">Scan this QR code with Google Authenticator, Microsoft Authenticator or another authenticator app.</span>
+                <QrCode value={uri} label="QR code for your authenticator app" />
+                <span className="text-xs text-muted">The code expires {new Date(step.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</span>
+              </div>
+              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <span className="text-sm text-muted">Can't scan? Enter this setup key in the app instead (time-based, 6 digits):</span>
                 <code className="break-all font-mono text-base tracking-wider">{groups(step.secret)}</code>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => void navigator.clipboard?.writeText(step.secret).then(() => toast.success('Key copied'), () => toast.error('Could not copy'))}><Copy aria-hidden="true" /> Copy key</Button>
-                  <a className="inline-flex h-8 items-center rounded-md px-2 text-sm font-medium text-accent hover:underline" href={`otpauth://totp/${encodeURIComponent(`${APP_NAME}:${identity.name}`)}?secret=${encodeURIComponent(step.secret)}&issuer=${encodeURIComponent(APP_NAME)}&digits=6&period=30`}>Open in authenticator app</a>
+                  {/* On a phone, this opens the authenticator app directly. */}
+                  <a className="inline-flex h-8 items-center rounded-md px-2 text-sm font-medium text-accent hover:underline" href={uri}>Open in authenticator app</a>
                 </div>
-                <span className="text-xs text-muted">The key expires {new Date(step.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</span>
               </div>
               <Field label="6-digit code">{(p) => <Input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} autoFocus className="font-mono tracking-[0.3em]" />}</Field>
             </>

@@ -115,6 +115,19 @@ export function useRedeem() {
   });
 }
 
+/**
+ * Public: ask for a password-reset email (contract 0.16.0). The server answers `{ ok: true }` whether or not the address
+ * is registered, so the UI shows the same confirmation either way.
+ */
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: async (email: string) => {
+      const pre = await api.get('/auth/csrf', {});
+      return api.post('/auth/forgot-password', { body: { email }, csrfToken: pre.csrfToken });
+    },
+  });
+}
+
 // ---- administration ---------------------------------------------------------------------------------
 /**
  * People directory. With `domain`, the server filters before paginating (contract 0.10.0), so each department tab
@@ -198,7 +211,19 @@ export function useUserActions() {
     onSuccess: patch,
     onError,
   });
-  return { changeRole, changeSpecialty, deactivate, resetPassword, resendInvite };
+  /**
+   * CEO removes another person's two-factor (contract 0.16.0) with the CEO's own password; they set it up again at
+   * their next sign-in. The committed user replaces the cached row.
+   */
+  const resetFactor = useMutation({
+    mutationFn: (input: { user: User; password: string }) =>
+      api.post('/users/{user}/mfa-reset', { path: { user: input.user.id }, body: { expectedVersion: input.user.version, password: input.password } }),
+    onSuccess: patch,
+    onError: (error) => {
+      if (isApiError(error, 'conflict')) void reload();
+    },
+  });
+  return { changeRole, changeSpecialty, deactivate, resetFactor, resetPassword, resendInvite };
 }
 
 export function useAudit(enabled: boolean) {

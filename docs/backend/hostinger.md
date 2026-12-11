@@ -280,7 +280,7 @@ Commands that use `"${pm[@]}"` need the `cd` and `pm=(…)` lines from step 7a f
 | List backups | `docker run --rm -v milenvia_backups:/b alpine ls -1 /b` |
 | Change a Gmail setting | `nano /opt/milenvia/.env`, then `"${pm[@]}" up -d --no-build --force-recreate api` |
 | Certificate renewal check | `certbot renew --dry-run` |
-| Someone lost their authenticator and all recovery codes | `"${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs reset-mfa <email>` (they set it up again in Settings). For the CEO: `… enroll-mfa <email>` prints a new key and codes. See [operations](operations.md#lost-authenticator) |
+| Someone lost their authenticator and all recovery codes | Usually no server command: the CEO uses Admin → People → Reset two-factor. Without the app: `"${pm[@]}" run --rm -T --no-deps api node apps/api/operator.mjs reset-mfa <email>` (they set it up again in Settings). For the CEO: `… enroll-mfa <email>` prints a new key and codes. See [operations](operations.md#lost-authenticator) |
 
 Backups: nightly snapshots keep 14 days, pre-upgrade snapshots keep the 10 newest, all in the `milenvia_backups`
 volume **on the same disk**. Until off-host copies are configured, losing the VPS disk loses the backups too. Restore

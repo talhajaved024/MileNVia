@@ -3,8 +3,10 @@
 Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
 browser behavior. Severity: Critical / High / Medium / Low.
 
-Contract observed: `packages/contracts/openapi.yaml` **0.15.0** (sha256 `4b2a6acad21d4b69…` LF; generated types
-`fc219804bffcdac2…`, 103 operations), 2026-12-11: self-service two-factor reset `POST /auth/mfa/reset` (BE-AUTH-07).
+Contract observed: `packages/contracts/openapi.yaml` **0.16.0** (sha256 `8a5d25566107ef3f…` LF; generated types
+`4f85c512acbdd406…`, 105 operations), 2026-12-11: forgot password `POST /auth/forgot-password`, CEO two-factor reset
+`POST /users/{user}/mfa-reset`, `User.mfaEnrolled` (BE-AUTH-08). 0.15.0 (sha256 `4b2a6acad21d4b69…`) earlier the same
+day: self-service two-factor reset `POST /auth/mfa/reset` (BE-AUTH-07).
 0.14.0 (sha256 `18bdbb01c2f0dec2…`) earlier the same day: marketing notifications and the department-scoped `/events`
 stream (BE-MKT-04), `INVALID_FACTOR` on login (BE-AUTH-06). 0.13.1 (sha256 `43aa77b86a5e4a51…`) earlier the same day. 0.13.1 was made by Claude Code while Codex is unavailable
 (owner decision): `InvitationDelivery.token` is optional and omitted after Gmail accepted the email, and the production
@@ -13,6 +15,10 @@ session cookie is `__Host-pm_session`. See `docs/backend/status.md` BE-SEC-01. P
 The verification notes in the next sentence describe the 0.6.0 baseline run. Git SHA: none (no commits). Runtime checks ran against `apps/api/dev.mjs` restarted
 from the current repository on a **fresh** database created with Codex's seeding workflow
 (`PM_DEV_DIR=<scratch> PM_E2E_CREDENTIALS=<scratch>/credentials.json node apps/api/dev.mjs`), through the Vite proxy.
+
+**For Codex (2026-12-11):** Claude Code added the web dependency `uqr` 0.1.3 (two-factor QR code) and ran the root
+`npm install` itself, since it owns the whole app while Codex is unavailable. The root `package-lock.json` gains only
+`node_modules/uqr` and the `apps/web` dependency entry; npm also reordered some keys. No nested lockfile.
 
 ## Status summary
 

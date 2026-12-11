@@ -205,6 +205,11 @@ describe('Reset two-factor (contract 0.15.0)', () => {
     fireEvent.change(within(dialog).getByLabelText('Current code or recovery code'), { target: { value: ' 123456 ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
     expect(await within(dialog).findByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeTruthy();
+    // The QR code (drawn locally) comes first; the typed key stays available for apps that cannot scan.
+    expect(within(dialog).getByRole('img', { name: 'QR code for your authenticator app' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Open in authenticator app' }).getAttribute('href')).toBe(
+      'otpauth://totp/mile%26via%3AAda?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=mile%26via&algorithm=SHA1&digits=6&period=30',
+    );
     expect(posts[0]?.url).toMatch(/\/auth\/mfa\/reset$/);
     expect(posts[0]?.body).toEqual({ password: 'pw-1234567890', otp: '123456' });
     expect(posts[0]?.headers.get('X-CSRF-Token')).toBe('tok-1');
