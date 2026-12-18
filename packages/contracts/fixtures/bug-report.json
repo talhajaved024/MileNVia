@@ -1,0 +1,9 @@
+{
+  "id": "0486999c-b110-48f8-9587-28534a952166",
+  "number": 7,
+  "feature": "Checkout",
+  "title": "Coupon disappears on refresh",
+  "state": "backlog",
+  "createdAt": 1797570000000,
+  "hasAttachment": true
+}

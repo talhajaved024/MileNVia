@@ -1071,7 +1071,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Staffing candidates with specialty and count of other open project assignments. The team picker lists developers and trainees. Only project owners and CEOs can request lead candidates. */
+        /** @description Staffing candidates with specialty and count of other open project assignments. The team picker lists developers and trainees. Only project owners and CEOs can request lead candidates. CEOs and project managers can also add Bug Reporters. */
         get: operations["memberCandidates"];
         put?: never;
         post?: never;
@@ -1391,6 +1391,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bugs/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bugProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bugs/projects/{project}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myBugReports"];
+        put?: never;
+        /** @description Bug Reporter only. Creates an unassigned backlog bug and optional evidence atomically. Replay the same UUID key and payload for up to 24 hours. */
+        post: operations["reportBug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1406,7 +1439,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
+            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
             csrfToken: string;
             canManageUsers: boolean;
             canCreateProject: boolean;
@@ -1421,6 +1454,8 @@ export interface components {
             canOverseeMarketing?: boolean;
             /** @description Non-secret per-login marker for browser tabs. Returned by login and auth/me. */
             sessionInstance?: string;
+            /** @description Bugs-only workspace. Use bugProjects instead of projects. */
+            canReportBugs?: boolean;
         };
         Project: {
             /** Format: uuid */
@@ -1504,7 +1539,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee";
+            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter";
             capacityMinutes: number;
             specialty: components["schemas"]["Specialty"];
         };
@@ -1556,7 +1591,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
+            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
             active: boolean;
             version: number;
             specialty: components["schemas"]["Specialty"];
@@ -1720,7 +1755,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            contentType: "text/plain";
+            contentType: "text/plain" | "image/png" | "image/jpeg";
             size: number;
             sha256: string;
             /** @enum {string} */
@@ -1836,7 +1871,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee";
+            role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter";
             specialty: components["schemas"]["Specialty"];
             /** @description Other open, unarchived projects with current membership. */
             activeProjectCount: number;
@@ -1994,6 +2029,33 @@ export interface components {
             items: components["schemas"]["MarketingNotification"][];
             nextCursor: string | null;
             hasMore: boolean;
+        };
+        BugProject: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+        };
+        BugReport: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            feature: string;
+            title: string;
+            /** @enum {string} */
+            state: "backlog" | "todo" | "active" | "review" | "done" | "cancelled";
+            createdAt: number;
+            hasAttachment: boolean;
+        };
+        BugProjectPage: {
+            items: components["schemas"]["BugProject"][];
+            hasMore: boolean;
+            nextCursor: string | null;
+        };
+        BugReportPage: {
+            items: components["schemas"]["BugReport"][];
+            hasMore: boolean;
+            nextCursor: string | null;
         };
     };
     responses: never;
@@ -2984,7 +3046,7 @@ export interface operations {
                     email: string;
                     name: string;
                     /** @enum {string} */
-                    role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
+                    role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
                     specialty?: components["schemas"]["Specialty"];
                     /** @description Domain selected for the invite. When omitted by an older client the role determines the domain. */
                     domain?: components["schemas"]["AccountDomain"];
@@ -3030,7 +3092,7 @@ export interface operations {
                 "application/json": {
                     expectedVersion: number;
                     /** @enum {string} */
-                    role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
+                    role: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
                 };
             };
         };
@@ -6207,6 +6269,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bugProjects: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugProjectPage"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    myBugReports: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugReportPage"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reportBug: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    feature: string;
+                    title: string;
+                    description: string;
+                    /**
+                     * Format: binary
+                     * @description One optional PNG, JPEG or UTF-8 .txt snippet, 1–4,999,999 bytes.
+                     */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugReport"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */

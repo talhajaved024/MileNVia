@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.19.0",
+    "version": "0.20.0",
     "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
@@ -1888,6 +1888,7 @@
                       "senior",
                       "junior",
                       "trainee",
+                      "bug_reporter",
                       "marketing_department_manager",
                       "marketing_manager",
                       "marketing_contributor"
@@ -1987,6 +1988,7 @@
                       "senior",
                       "junior",
                       "trainee",
+                      "bug_reporter",
                       "marketing_department_manager",
                       "marketing_manager",
                       "marketing_contributor"
@@ -5912,7 +5914,7 @@
     "/projects/{project}/member-candidates": {
       "get": {
         "operationId": "memberCandidates",
-        "description": "Staffing candidates with specialty and count of other open project assignments. The team picker lists developers and trainees. Only project owners and CEOs can request lead candidates.",
+        "description": "Staffing candidates with specialty and count of other open project assignments. The team picker lists developers and trainees. Only project owners and CEOs can request lead candidates. CEOs and project managers can also add Bug Reporters.",
         "security": [
           {
             "session": []
@@ -7756,6 +7758,229 @@
         },
         "description": "CEO-only reactivation. Restores a deactivated account with its current password and MFA. A revoked invitation returns to invitation pending and requires a fresh invite link. Active accounts and pending invitations return 409."
       }
+    },
+    "/bugs/projects": {
+      "get": {
+        "operationId": "bugProjects",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugProjectPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bugs/projects/{project}/reports": {
+      "get": {
+        "operationId": "myBugReports",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugReportPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "reportBug",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BugReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "feature": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One optional PNG, JPEG or UTF-8 .txt snippet, 1–4,999,999 bytes."
+                  }
+                },
+                "required": [
+                  "feature",
+                  "title",
+                  "description"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "description": "Bug Reporter only. Creates an unassigned backlog bug and optional evidence atomically. Replay the same UUID key and payload for up to 24 hours."
+      }
     }
   },
   "components": {
@@ -7815,6 +8040,7 @@
               "senior",
               "junior",
               "trainee",
+              "bug_reporter",
               "marketing_department_manager",
               "marketing_manager",
               "marketing_contributor"
@@ -7862,6 +8088,10 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{43}$",
             "description": "Non-secret per-login marker for browser tabs. Returned by login and auth/me."
+          },
+          "canReportBugs": {
+            "type": "boolean",
+            "description": "Bugs-only workspace. Use bugProjects instead of projects."
           }
         },
         "required": [
@@ -8224,7 +8454,8 @@
               "team_lead",
               "senior",
               "junior",
-              "trainee"
+              "trainee",
+              "bug_reporter"
             ]
           },
           "capacityMinutes": {
@@ -8473,6 +8704,7 @@
               "senior",
               "junior",
               "trainee",
+              "bug_reporter",
               "marketing_department_manager",
               "marketing_manager",
               "marketing_contributor"
@@ -9176,7 +9408,9 @@
           "contentType": {
             "type": "string",
             "enum": [
-              "text/plain"
+              "text/plain",
+              "image/png",
+              "image/jpeg"
             ]
           },
           "size": {
@@ -9702,7 +9936,8 @@
               "team_lead",
               "senior",
               "junior",
-              "trainee"
+              "trainee",
+              "bug_reporter"
             ]
           },
           "specialty": {
@@ -10414,6 +10649,133 @@
           "items",
           "nextCursor",
           "hasMore"
+        ],
+        "additionalProperties": false
+      },
+      "BugProject": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "BugReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "feature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "backlog",
+              "todo",
+              "active",
+              "review",
+              "done",
+              "cancelled"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "hasAttachment": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "feature",
+          "title",
+          "state",
+          "createdAt",
+          "hasAttachment"
+        ],
+        "additionalProperties": false
+      },
+      "BugProjectPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BugProject"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "hasMore",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "BugReportPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BugReport"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "hasMore",
+          "nextCursor"
         ],
         "additionalProperties": false
       }
