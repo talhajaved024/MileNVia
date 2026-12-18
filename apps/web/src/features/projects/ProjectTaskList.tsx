@@ -1,11 +1,13 @@
 import { AlertCircle, ChevronDown, Plus, X } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { TASK_STATES, type Task, type TaskState } from '@/api/contract';
+import type { Task, TaskState } from '@/api/contract';
 import { flattenPages, useMembers, useTasks } from '@/api/queries';
 import { useBulkTransition } from '@/api/tasks-extra';
+import { Checkbox } from '@/design-system/checkbox';
 import { Avatar } from '@/design-system/avatar';
-import { STATE_META } from '@/design-system/badge';
+import { stateLook } from '@/design-system/badge';
 import { Button } from '@/design-system/button';
 import { ConfirmDialog } from '@/design-system/dialog';
 import { Field, Textarea } from '@/design-system/field';
@@ -42,12 +44,15 @@ function DueCell({ task, today }: { task: Task; today: string }) {
 
 function BulkBar({ selected, projectId, onDone }: { selected: Task[]; projectId: string; onDone: () => void }) {
   const bulk = useBulkTransition(projectId);
+  const catalog = useCatalog();
+  // All or nothing: offer only states every selected task may move to (server `allowedStates`), in catalog order.
+  const targets = catalog.sorted('taskStates', selected.reduce<TaskState[]>((common, t, i) => (i === 0 ? [...t.allowedStates] : common.filter((s) => t.allowedStates.includes(s))), []));
   const [pending, setPending] = useState<TaskState | null>(null);
   const [reason, setReason] = useState('');
   const run = (state: TaskState, why?: string) =>
     bulk.mutateAsync({ items: selected, state, reason: why }).then(
       (res) => {
-        const message = `${res.items.length} task${res.items.length === 1 ? '' : 's'} moved to ${STATE_META[state].label}`;
+        const message = `${res.items.length} task${res.items.length === 1 ? '' : 's'} moved to ${catalog.label('taskStates', state)}`;
         toast.success(message);
         announce(message);
         onDone();
@@ -74,9 +79,10 @@ function BulkBar({ selected, projectId, onDone }: { selected: Task[]; projectId:
         </MenuTrigger>
         <MenuContent align="start">
           <MenuLabel>Move selected to</MenuLabel>
-          {TASK_STATES.map((s) => {
-            const Icon = STATE_META[s].icon;
-            return <MenuItem key={s} onSelect={() => choose(s)}><Icon aria-hidden="true" /> {STATE_META[s].label}</MenuItem>;
+          {targets.length === 0 ? <MenuItem disabled>No status fits every selected task</MenuItem> : null}
+          {targets.map((s) => {
+            const Icon = stateLook(s).icon;
+            return <MenuItem key={s} onSelect={() => choose(s)}><Icon aria-hidden="true" /> {catalog.label('taskStates', s)}</MenuItem>;
           })}
         </MenuContent>
       </Menu>
@@ -87,7 +93,7 @@ function BulkBar({ selected, projectId, onDone }: { selected: Task[]; projectId:
           open
           onOpenChange={(o) => !o && setPending(null)}
           tone="primary"
-          title={`Move ${selected.length} tasks to ${STATE_META[pending].label}`}
+          title={`Move ${selected.length} tasks to ${catalog.label('taskStates', pending)}`}
           description="Some selected tasks are being reopened or sent back. Add a short reason for the history."
           confirmLabel="Move tasks"
           onConfirm={() => (reason.trim() ? run(pending, reason.trim()) : Promise.reject(new Error('reason')))}
@@ -148,7 +154,7 @@ export function ProjectTaskList() {
                 <tr>
                   {selectable ? (
                     <th scope="col" className="h-9 w-10 pl-cell">
-                      <input type="checkbox" className="size-4 accent-[var(--accent)]" aria-label="Select all loaded tasks" checked={allSelected}
+                      <Checkbox aria-label="Select all loaded tasks" checked={allSelected} indeterminate={!allSelected && items.some((t) => selected.has(t.id))}
                         onChange={() => setSelected(allSelected ? new Set() : new Set(items.map((t) => t.id)))} />
                     </th>
                   ) : null}
@@ -167,7 +173,7 @@ export function ProjectTaskList() {
                     <tr key={t.id} className={cn('border-b border-border last:border-0 hover:bg-surface-2', selected.has(t.id) && 'bg-accent-soft/60')}>
                       {selectable ? (
                         <td className="h-row pl-cell">
-                          <input type="checkbox" className="size-4 accent-[var(--accent)]" aria-label={`Select ${project.key}-${t.number}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
+                          <Checkbox touch aria-label={`Select ${project.key}-${t.number}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
                         </td>
                       ) : null}
                       <td className="h-row truncate whitespace-nowrap px-cell font-mono text-sm text-muted">{project.key}-{t.number}</td>
@@ -196,7 +202,7 @@ export function ProjectTaskList() {
                 <li key={t.id} className={cn('flex items-center gap-3 border-b border-border px-4 py-3 last:border-0', selected.has(t.id) && 'bg-accent-soft/60')}>
                   {selectable ? (
                     <label className="touch-target -m-2 flex items-center justify-center p-2">
-                      <input type="checkbox" className="size-4 accent-[var(--accent)]" aria-label={`Select ${project.key}-${t.number}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
+                      <Checkbox touch aria-label={`Select ${project.key}-${t.number}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
                     </label>
                   ) : null}
                   <Link to={href(t.id)} preventScrollReset className="min-w-0 flex-1">

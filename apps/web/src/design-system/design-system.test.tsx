@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { TASK_STATES } from '@/api/contract';
+import { CatalogProvider, TEST_CATALOG, testCatalog } from '@/test/catalog';
 import { expectNoAxeViolations } from '@/test/axe';
 import { StatusChip } from './badge';
 import { Button, IconButton } from './button';
@@ -11,9 +11,17 @@ import { Field, Input } from './field';
 import { TooltipProvider } from './tooltip';
 
 describe('StatusChip', () => {
-  it('conveys every state with text, not color alone', () => {
-    render(<div>{TASK_STATES.map((s) => <StatusChip key={s} state={s} />)}</div>);
+  it('conveys every catalog state with its server label, not color alone', () => {
+    render(<CatalogProvider><div>{TEST_CATALOG.options('taskStates').map((s) => <StatusChip key={s.code} state={s.code} />)}</div></CatalogProvider>);
     for (const label of ['Backlog', 'To Do', 'In Progress', 'In Review', 'Done', 'Cancelled']) expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('shows a renamed state with the database label and an unknown code as the raw value, never a local label', () => {
+    const renamed = testCatalog((l) => { l.taskStates = l.taskStates.map((s) => (s.code === 'review' ? { ...s, label: 'Awaiting QA' } : s)); });
+    render(<CatalogProvider catalog={renamed}><StatusChip state="review" /><StatusChip state={'triage' as never} /></CatalogProvider>);
+    expect(screen.getByText('Awaiting QA')).toBeInTheDocument();
+    expect(screen.queryByText('In Review')).toBeNull();
+    expect(screen.getByText('triage')).toBeInTheDocument();
   });
 });
 

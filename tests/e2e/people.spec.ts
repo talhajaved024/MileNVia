@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, request, test } from '@playwright/test';
 import { apiAs, BASE, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
+import { choose, expectPickerValue, pickerOptions, picker } from './pickers';
 
 /*
  * Contract 0.10.0 browser acceptance, BE-PEOPLE-02 (docs/backend/api-handoff.md), through the real UI and API on a
@@ -67,26 +68,26 @@ test('CEO invites one person per department; a department change clears the draf
   await page.goto('/admin?tab=users');
 
   const softwareToken = await inviteThroughUi(page, async (dialog) => {
-    await expect(dialog.getByLabel('Department')).toHaveValue('software');
+    await expectPickerValue(dialog, 'Department', 'Software Development');
     await dialog.getByLabel('Name').fill(softwarePerson.name);
     await dialog.getByLabel('Email').fill(email('sw'));
-    await dialog.getByLabel('Role').selectOption({ label: 'Junior Developer' });
-    await dialog.getByLabel('Primary specialty').selectOption({ label: 'Frontend Developer' });
+    await choose(dialog, 'Role', 'Junior Developer');
+    await choose(dialog, 'Primary specialty', 'Frontend Developer');
   });
 
   const marketingToken = await inviteThroughUi(page, async (dialog) => {
     await dialog.getByLabel('Name').fill(marketingPerson.name);
     await dialog.getByLabel('Email').fill(email('mk'));
     // Start as a software draft, then switch department before submitting.
-    await dialog.getByLabel('Role').selectOption({ label: 'Senior Developer' });
-    await dialog.getByLabel('Primary specialty').selectOption({ label: 'Backend Developer' });
-    await dialog.getByLabel('Department').selectOption({ label: 'Marketing' });
-    await expect(dialog.getByLabel('Role')).toHaveValue('');
-    await expect(dialog.getByLabel('Primary specialty')).toHaveValue('');
-    await expect(dialog.getByLabel('Role').locator('option')).toHaveText(['Choose a role', 'Manager', 'Marketing Manager', 'Marketing Contributor']);
-    await expect(dialog.getByLabel('Primary specialty').locator('option')).toHaveText(['Not specified', 'Creative Design', 'Video Editing', 'Content Marketing', 'Paid Media', 'Web Development']);
-    await dialog.getByLabel('Role').selectOption({ label: 'Marketing Contributor' });
-    await dialog.getByLabel('Primary specialty').selectOption({ label: 'Video Editing' });
+    await choose(dialog, 'Role', 'Senior Developer');
+    await choose(dialog, 'Primary specialty', 'Backend Developer');
+    await choose(dialog, 'Department', 'Marketing');
+    await expectPickerValue(dialog, 'Role', 'Choose a role');
+    await expectPickerValue(dialog, 'Primary specialty', 'Not specified');
+    expect(await pickerOptions(dialog, 'Role')).toEqual(['Manager', 'Marketing Manager', 'Marketing Contributor']);
+    expect(await pickerOptions(dialog, 'Primary specialty')).toEqual(['Not specified', 'Creative Design', 'Video Editing', 'Content Marketing', 'Paid Media', 'Web Development']);
+    await choose(dialog, 'Role', 'Marketing Contributor');
+    await choose(dialog, 'Primary specialty', 'Video Editing');
     await expectAxeClean(page);
   });
   await redeem(softwareToken);
@@ -159,9 +160,9 @@ test('same-domain role change, specialty edit and clear; a cross-domain change i
     await page.getByRole('menuitem', { name: /specialty/ }).click();
     const dialog = page.getByRole('dialog', { name: `Specialty for ${marketingPerson.name}` });
     await expect(dialog).toContainText('Department: Marketing');
-    await expect(dialog.getByLabel('Primary specialty')).toBeVisible();
-    expect(await dialog.getByLabel('Primary specialty').locator('option').allTextContents()).not.toContain('Frontend Developer');
-    await dialog.getByLabel('Primary specialty').selectOption({ label: option });
+    await expect(picker(dialog, 'Primary specialty')).toBeVisible();
+    expect(await pickerOptions(dialog, 'Primary specialty')).not.toContain('Frontend Developer');
+    await choose(dialog, 'Primary specialty', option);
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(toast, { exact: true })).toBeVisible();
     await expect(dialog).toBeHidden();

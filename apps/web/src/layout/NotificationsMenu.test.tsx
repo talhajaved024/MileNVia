@@ -7,6 +7,7 @@ import type { MarketingNotification, Notification } from '@/api/contract';
 import { createQueryClient } from '@/app/query-client';
 import { TooltipProvider } from '@/design-system/tooltip';
 import { expectNoAxeViolations } from '@/test/axe';
+import { CatalogProvider, TEST_CATALOG, testCatalog } from '@/test/catalog';
 import { actorLabel, describeMarketingEvent, NotificationsMenu } from './NotificationsMenu';
 
 const TASK_ID = '11111111-1111-4111-8111-111111111111';
@@ -37,6 +38,7 @@ function renderMenu() {
   csrf.set('tok');
   render(
     <QueryClientProvider client={createQueryClient()}>
+      <CatalogProvider>
       <TooltipProvider>
       <MemoryRouter initialEntries={['/']}>
         <Routes>
@@ -45,6 +47,7 @@ function renderMenu() {
         </Routes>
       </MemoryRouter>
       </TooltipProvider>
+      </CatalogProvider>
     </QueryClientProvider>,
   );
 }
@@ -128,6 +131,7 @@ function renderDepartments(props: { software: boolean; marketingUserId: string |
   const Where = () => <p>at {useLocation().pathname + useLocation().search}</p>;
   render(
     <QueryClientProvider client={createQueryClient()}>
+      <CatalogProvider>
       <TooltipProvider>
         <MemoryRouter initialEntries={[path]}>
           <NotificationsMenu {...props} />
@@ -136,6 +140,7 @@ function renderDepartments(props: { software: boolean; marketingUserId: string |
           </Routes>
         </MemoryRouter>
       </TooltipProvider>
+      </CatalogProvider>
     </QueryClientProvider>,
   );
 }
@@ -181,10 +186,13 @@ describe('NotificationsMenu departments (contract 0.14.0)', () => {
   });
 
   it('describes every marketing change', () => {
-    expect(describeMarketingEvent({ type: 'task_created', status: null })).toBe('created a task');
-    expect(describeMarketingEvent({ type: 'status_changed', status: 'on_hold' })).toBe('moved a task to On Hold');
-    expect(describeMarketingEvent({ type: 'status_changed', status: null })).toBe('cleared the status of a task');
-    expect(describeMarketingEvent({ type: 'task_deleted', status: null })).toBe('deleted a task');
-    expect(describeMarketingEvent({ type: 'brand_assigned', status: null })).toBe('made you the manager of a brand');
+    expect(describeMarketingEvent({ type: 'task_created', status: null }, TEST_CATALOG)).toBe('created a task');
+    expect(describeMarketingEvent({ type: 'status_changed', status: 'on_hold' }, TEST_CATALOG)).toBe('moved a task to On Hold');
+    expect(describeMarketingEvent({ type: 'status_changed', status: null }, TEST_CATALOG)).toBe('cleared the status of a task');
+    expect(describeMarketingEvent({ type: 'task_deleted', status: null }, TEST_CATALOG)).toBe('deleted a task');
+    expect(describeMarketingEvent({ type: 'brand_assigned', status: null }, TEST_CATALOG)).toBe('made you the manager of a brand');
+    // The status wording follows the database label.
+    const renamed = testCatalog((l) => { l.marketingStatuses = l.marketingStatuses.map((x) => (x.code === 'on_hold' ? { ...x, label: 'Paused' } : x)); });
+    expect(describeMarketingEvent({ type: 'status_changed', status: 'on_hold' }, renamed)).toBe('moved a task to Paused');
   });
 });

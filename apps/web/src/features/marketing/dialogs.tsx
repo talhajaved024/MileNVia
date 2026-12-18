@@ -1,13 +1,17 @@
 import { useRef, useState } from 'react';
-import { MARKETING_PRIORITIES, type MarketingBrand, type MarketingPerson, type MarketingTaskCreate } from '@/api/contract';
+import { useCatalog } from '@/api/lookups';
+import { type MarketingBrand, type MarketingPerson, type MarketingTaskCreate } from '@/api/contract';
 import { newIdempotencyKey } from '@/api/client';
 import { describeError, fieldErrors, isApiError } from '@/api/errors';
 import { useCreateBrand, useCreateMarketingTask, useEditBrand, useMarketingPeople } from '@/api/marketing';
 import { useAccess } from '@/auth/access';
-import { MARKETING_PRIORITY_META } from '@/design-system/badge';
+import { DateField } from '@/design-system/date-field';
+import { ComboField } from '@/design-system/combo';
+import { ChoiceField } from '@/design-system/choice';
+import { catalogChoices, withNone } from '@/design-system/catalog-choices';
 import { Button } from '@/design-system/button';
 import { Dialog, DialogContent } from '@/design-system/dialog';
-import { Field, Input, Select, Textarea } from '@/design-system/field';
+import { Field, Input, Textarea } from '@/design-system/field';
 import { toast } from '@/design-system/toast';
 import { BRAND_CODE, type FieldErrors, normalizeBrandCode, taskErrorsFrom, type TaskDraft, validateDraft } from './model';
 import { OwnersPicker } from './OwnersPicker';
@@ -21,14 +25,10 @@ function ManagerSelect({ value, onChange, error, label }: { value: string; onCha
   const people = useMarketingPeople('manager', '', true, 100);
   const options: MarketingPerson[] = people.data?.items ?? [];
   return (
-    <Field label={label} required error={error ?? (people.isError ? describeError(people.error).message : undefined)} hint={people.isSuccess && options.length === 0 ? 'There are no active Marketing Managers yet. The CEO invites them in Admin.' : undefined}>
-      {(p) => (
-        <Select {...p} value={value} disabled={people.isPending} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{people.isPending ? 'Loading managers…' : 'Choose a marketing manager'}</option>
-          {options.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </Select>
-      )}
-    </Field>
+    <ComboField label={label} required error={error} value={value || null} onChange={onChange} placeholder="Choose a marketing manager"
+      loading={people.isPending} loadError={people.isError ? describeError(people.error).message : null} onRetry={() => void people.refetch()}
+      hint={people.isSuccess && options.length === 0 ? 'There are no active Marketing Managers yet. The CEO invites them in Admin.' : undefined}
+      emptyText="No marketing manager matches." options={options.map((m) => ({ id: m.id, label: m.name }))} />
   );
 }
 
@@ -156,6 +156,7 @@ export function CreateMarketingTaskDialog({ brand, onClose }: { brand: Marketing
   const create = useCreateMarketingTask(brand.id);
   const key = useRef(newIdempotencyKey());
   const [v, setV] = useState<NewTask>(EMPTY);
+  const catalog = useCatalog();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string>();
   const set = <K extends keyof NewTask>(field: K, value: NewTask[K]) => {
@@ -173,7 +174,7 @@ export function CreateMarketingTaskDialog({ brand, onClose }: { brand: Marketing
       ...(v.description ? { description: v.description } : {}),
       ...(v.assignedDate ? { assignedDate: v.assignedDate } : {}),
       ...(v.deadline ? { deadline: v.deadline } : {}),
-      ...(v.priority ? { priority: v.priority } : {}),
+      ...(v.priority && catalog.has('marketingPriorities', v.priority) ? { priority: v.priority } : {}),
       ...(v.owners.length ? { ownerIds: v.owners.map((o) => o.id) } : {}),
     };
     create.mutate(
@@ -206,17 +207,11 @@ export function CreateMarketingTaskDialog({ brand, onClose }: { brand: Marketing
           <Field label="Task title" required error={errors.title}>{(p) => <Input {...p} value={v.title} maxLength={200} autoFocus onChange={(e) => set('title', e.target.value)} />}</Field>
           <Field label="Task description" error={errors.description}>{(p) => <Textarea {...p} value={v.description} maxLength={8000} onChange={(e) => set('description', e.target.value)} />}</Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Assigned date" error={errors.assignedDate}>{(p) => <Input {...p} type="date" value={v.assignedDate} onChange={(e) => set('assignedDate', e.target.value)} />}</Field>
-            <Field label="Deadline" error={errors.deadline}>{(p) => <Input {...p} type="date" value={v.deadline} onChange={(e) => set('deadline', e.target.value)} />}</Field>
+            <DateField label="Assigned date" error={errors.assignedDate} value={v.assignedDate} max={v.deadline || undefined} onChange={(d) => set('assignedDate', d)} />
+            <DateField label="Deadline" error={errors.deadline} value={v.deadline} min={v.assignedDate || undefined} onChange={(d) => set('deadline', d)} />
           </div>
-          <Field label="Priority" error={errors.priority}>
-            {(p) => (
-              <Select {...p} value={v.priority} onChange={(e) => set('priority', e.target.value as NewTask['priority'])}>
-                <option value="">Not set</option>
-                {MARKETING_PRIORITIES.map((x) => <option key={x} value={x}>{MARKETING_PRIORITY_META[x].label}</option>)}
-              </Select>
-            )}
-          </Field>
+          <ChoiceField label="Priority" error={errors.priority} value={v.priority} onChange={(code) => set('priority', code as NewTask['priority'])}
+            options={withNone('Not set', catalogChoices(catalog, 'marketingPriorities'))} />
           <OwnersPicker value={v.owners} onChange={(owners) => set('owners', owners)} error={errors.owners} />
         </form>
       </DialogContent>

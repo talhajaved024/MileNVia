@@ -210,7 +210,6 @@ export function useCreateSubtask(parent: Pick<Task, 'id' | 'projectId'>) {
 }
 
 // ---- attachments ---------------------------------------------------------------------------------
-export const ATTACHMENT_MAX_BYTES = 1024 * 1024;
 
 export function useAttachments(taskId: string) {
   return useInfiniteQuery({

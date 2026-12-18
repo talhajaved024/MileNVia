@@ -8,6 +8,7 @@ import { qk } from '@/api/query-keys';
 import { createQueryClient } from '@/app/query-client';
 import { TooltipProvider } from '@/design-system/tooltip';
 import { expectNoAxeViolations } from '@/test/axe';
+import { CatalogProvider } from '@/test/catalog';
 import { MarketingAnalyticsPage, SoftwareAnalyticsPage } from './AnalyticsPage';
 
 const base = {
@@ -67,9 +68,11 @@ function renderAt(path: string, identity: Identity) {
   );
   const result = render(
     <QueryClientProvider client={queryClient}>
+      <CatalogProvider>
       <TooltipProvider>
         <RouterProvider router={router} />
       </TooltipProvider>
+      </CatalogProvider>
     </QueryClientProvider>,
   );
   return { ...result, router };
@@ -128,7 +131,8 @@ describe('Analytics (0.11.0)', () => {
     stub({ '/marketing/analytics': () => ({ ...MARKETING, items: MARKETING.items.slice(0, 1), total: 1, unassigned: 0, byStatus: [{ status: 'in_review', count: 1 }] }) });
     renderAt('/marketing/analytics', CONTRIBUTOR);
     expect(await screen.findByRole('heading', { name: 'Your work' })).toBeInTheDocument();
-    expect(screen.getByText('Your marketing tasks by status.')).toBeInTheDocument();
+    // The personal wording follows the server-scoped rows (only their own), not a role code.
+    expect(screen.getByText(/marketing tasks you can see/)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Analytics workspace' })).toBeNull();
   });
 

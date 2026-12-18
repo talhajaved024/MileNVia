@@ -9,6 +9,7 @@ import { Toaster } from '@/design-system/toast';
 import { expectNoAxeViolations } from '@/test/axe';
 import { AddMemberDialog } from './AddMemberDialog';
 import { otherProjectsLabel, staffingAction } from './staffing';
+import { CatalogProvider } from '@/test/catalog';
 import { TeamLeadDialog } from './TeamLeadDialog';
 
 const PROJECT: Project = {
@@ -48,8 +49,10 @@ function renderWith(node: ReactNode) {
   csrf.set('tok');
   render(
     <QueryClientProvider client={queryClient}>
+      <CatalogProvider>
       {node}
       <Toaster />
+      </CatalogProvider>
     </QueryClientProvider>,
   );
 }

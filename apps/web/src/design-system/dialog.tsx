@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { Button } from './button';
 import { useReturnFocus } from './focus';
+import { keepModalOpenForPicker, OverlayContainerContext, useModalContainer } from './overlay-container';
 
 export const Dialog = D.Root;
 export const DialogTrigger = D.Trigger;
@@ -23,12 +24,14 @@ export function DialogContent(props: { title: string; description?: ReactNode; c
 
 function DialogPanel({ title, description, children, className, footer }: { title: string; description?: ReactNode; children?: ReactNode; className?: string; footer?: ReactNode }) {
   const { ref, onCloseAutoFocus } = useReturnFocus();
+  const { container, layer } = useModalContainer();
   return (
       <D.Content
         ref={ref}
         onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={keepModalOpenForPicker}
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border bg-surface shadow-lg animate-scale-in focus:outline-none',
+          'fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg flex-col rounded-xl border border-border bg-surface shadow-lg animate-scale-in focus:outline-none',
           className,
         )}
         {...(description ? {} : { 'aria-describedby': undefined })}
@@ -42,8 +45,11 @@ function DialogPanel({ title, description, children, className, footer }: { titl
             <X className="size-4" aria-hidden="true" />
           </D.Close>
         </div>
-        {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div> : null}
-        {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</div> : null}
+        <OverlayContainerContext.Provider value={container}>
+          {children ? <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div> : null}
+          {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</div> : null}
+        </OverlayContainerContext.Provider>
+        {layer}
       </D.Content>
   );
 }
@@ -74,11 +80,12 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 
 function ConfirmPanel({ onOpenChange, title, description, confirmLabel, tone = 'danger', onConfirm, children, busy, setBusy }: ConfirmDialogProps & { busy: boolean; setBusy: (b: boolean) => void }) {
   const { ref, onCloseAutoFocus } = useReturnFocus();
+  const { container, layer } = useModalContainer();
   return (
-        <A.Content ref={ref} onCloseAutoFocus={onCloseAutoFocus} className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-5 shadow-lg animate-scale-in focus:outline-none">
+        <A.Content ref={ref} onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={keepModalOpenForPicker} className="fixed inset-0 z-50 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-y-auto rounded-xl border border-border bg-surface p-5 shadow-lg animate-scale-in focus:outline-none">
           <A.Title className="text-lg font-semibold">{title}</A.Title>
           <A.Description className="mt-2 text-base text-muted">{description}</A.Description>
-          {children ? <div className="mt-4">{children}</div> : null}
+          {children ? <OverlayContainerContext.Provider value={container}><div className="mt-4">{children}</div></OverlayContainerContext.Provider> : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <A.Cancel asChild>
               <Button disabled={busy}>Cancel</Button>
@@ -101,6 +108,7 @@ function ConfirmPanel({ onOpenChange, title, description, confirmLabel, tone = '
               {confirmLabel}
             </Button>
           </div>
+          {layer}
         </A.Content>
   );
 }

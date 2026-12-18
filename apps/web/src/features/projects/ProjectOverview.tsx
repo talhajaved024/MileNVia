@@ -1,4 +1,5 @@
 import { Crown, Pencil, UserMinus, UserPlus, UserRoundCheck } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useState } from 'react';
 import type { Member, ProjectStatus } from '@/api/contract';
 import { flattenPages, useMembers, useProjectProgress, useRemoveMember } from '@/api/queries';
@@ -14,12 +15,13 @@ import { cn } from '@/lib/cn';
 import { todayIn } from '@/lib/dates';
 import { formatDate, formatProgress } from '@/lib/format';
 import { MilestonesPanel } from '../planning/SprintsPanel';
-import { PROJECT_STATUS_LABEL, ProjectFormDialog } from './CreateProjectDialog';
+import { ProjectFormDialog } from './CreateProjectDialog';
 import { AddMemberDialog } from './AddMemberDialog';
 import { TeamLeadDialog } from './TeamLeadDialog';
 import { useProjectContext } from './ProjectHub';
 
-const STATUS_TONE: Record<ProjectStatus, Tone> = { planned: 'neutral', active: 'info', on_hold: 'warning', completed: 'success' };
+/** Badge tone by status code (presentation only); a status the catalog adds later is neutral. */
+const STATUS_TONE: Partial<Record<ProjectStatus, Tone>> = { planned: 'neutral', active: 'info', on_hold: 'warning', completed: 'success' };
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -33,6 +35,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 export function ProjectOverview() {
   const { project } = useProjectContext();
   const identity = useIdentity();
+  const catalog = useCatalog();
   const progress = useProjectProgress(project.id);
   const members = useMembers(project.id);
   const remove = useRemoveMember(project.id);
@@ -71,7 +74,7 @@ export function ProjectOverview() {
           <div className="flex flex-col gap-4 p-4">
             {project.description ? <p className="whitespace-pre-wrap break-words">{project.description}</p> : <p className="text-muted">No description.</p>}
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-              <div><dt className="text-muted">Status</dt><dd><Badge tone={STATUS_TONE[project.status]}>{PROJECT_STATUS_LABEL[project.status]}</Badge></dd></div>
+              <div><dt className="text-muted">Status</dt><dd><Badge tone={STATUS_TONE[project.status] ?? 'neutral'}>{catalog.label('projectStatuses', project.status)}</Badge></dd></div>
               <div><dt className="text-muted">Manager / Owner</dt><dd className="truncate">{owner?.name ?? nameOf(project.ownerId, 'Project owner')}</dd></div>
               <div>
                 <dt className="text-muted">Team Lead</dt>

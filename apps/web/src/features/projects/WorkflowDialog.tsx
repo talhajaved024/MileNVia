@@ -1,19 +1,23 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useState } from 'react';
-import { TASK_STATES, type TaskState, type Workflow } from '@/api/contract';
+import type { TaskState, Workflow } from '@/api/contract';
 import { describeError, fieldErrors } from '@/api/errors';
 import { useConfigureWorkflow } from '@/api/tasks-extra';
-import { STATE_META } from '@/design-system/badge';
+import { Checkbox } from '@/design-system/checkbox';
+import { ChoiceField } from '@/design-system/choice';
+import { catalogChoices } from '@/design-system/catalog-choices';
 import { Button, IconButton } from '@/design-system/button';
 import { Dialog, DialogContent } from '@/design-system/dialog';
-import { Input, Select } from '@/design-system/field';
+import { Input } from '@/design-system/field';
 import { toast } from '@/design-system/toast';
 
 interface Col {
   key: string;
   id?: string;
   name: string;
-  category: TaskState;
+  /** Empty for a new column until the person picks a category from the catalog. */
+  category: TaskState | '';
 }
 
 const MAX_COLUMNS = 32;
@@ -26,6 +30,7 @@ let seq = 0;
  */
 export function WorkflowDialog({ open, onOpenChange, projectId, flow }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; flow: Workflow }) {
   const configure = useConfigureWorkflow(projectId);
+  const catalog = useCatalog();
   const [cols, setCols] = useState<Col[]>(() => [...flow.columns].sort((a, b) => a.order - b.order).map((c) => ({ key: c.id, id: c.id, name: c.name, category: c.category })));
   const [edges, setEdges] = useState<ReadonlySet<string>>(() => new Set(flow.transitions.map((e) => `${e.from}>${e.to}`)));
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +60,8 @@ export function WorkflowDialog({ open, onOpenChange, projectId, flow }: { open: 
     const names = cols.map((c) => c.name.trim().toLowerCase());
     if (names.some((n) => !n)) return setError('Every column needs a name.');
     if (new Set(names).size !== names.length) return setError('Column names must be unique.');
+    const columns = cols.flatMap((c, order) => (c.category && (c.id || catalog.has('taskStates', c.category)) ? [{ ...(c.id ? { id: c.id } : {}), name: c.name.trim(), category: c.category, order }] : []));
+    if (columns.length !== cols.length) return setError('Choose a category for every new column.');
     setError(null);
     const ref = new Map(cols.map((c) => [c.key, c.id ?? c.name.trim()]));
     const transitions = [...edges].flatMap((e) => {
@@ -64,7 +71,7 @@ export function WorkflowDialog({ open, onOpenChange, projectId, flow }: { open: 
       return a && b ? [{ from: a, to: b }] : [];
     });
     configure.mutate(
-      { expectedVersion: flow.version, columns: cols.map((c, order) => ({ ...(c.id ? { id: c.id } : {}), name: c.name.trim(), category: c.category, order })), transitions },
+      { expectedVersion: flow.version, columns, transitions },
       {
         onSuccess: () => {
           toast.success('Workflow saved');
@@ -101,9 +108,8 @@ export function WorkflowDialog({ open, onOpenChange, projectId, flow }: { open: 
                 <li key={c.key} className="flex flex-wrap items-center gap-2">
                   <span className="w-5 text-right text-xs text-muted tabular" aria-hidden="true">{i + 1}</span>
                   <Input aria-label={`Column ${i + 1} name`} value={c.name} maxLength={200} onChange={(e) => update(c.key, { name: e.target.value })} className="h-8 min-w-40 flex-1" />
-                  <Select aria-label={`Column ${i + 1} category`} value={c.category} disabled={Boolean(c.id)} onChange={(e) => update(c.key, { category: e.target.value as TaskState })} className="h-8 w-36 text-sm">
-                    {TASK_STATES.map((s) => <option key={s} value={s}>{STATE_META[s].label}</option>)}
-                  </Select>
+                  <ChoiceField label={`Column ${i + 1} category`} hideLabel size="sm" className="w-36" value={c.category || null} disabled={Boolean(c.id)} placeholder="Choose…"
+                    options={catalogChoices(catalog, 'taskStates', { current: c.category })} onChange={(code) => update(c.key, { category: code as TaskState })} />
                   <IconButton size="sm" label={`Move ${c.name || 'column'} up`} icon={<ArrowUp />} disabled={i === 0} onClick={() => shift(i, -1)} tooltip={false} />
                   <IconButton size="sm" label={`Move ${c.name || 'column'} down`} icon={<ArrowDown />} disabled={i === cols.length - 1} onClick={() => shift(i, 1)} tooltip={false} />
                   {c.id ? <span className="w-8" aria-hidden="true" /> : <IconButton size="sm" label={`Remove new column ${c.name || i + 1}`} icon={<Trash2 />} onClick={() => remove(c.key)} tooltip={false} />}
@@ -111,7 +117,7 @@ export function WorkflowDialog({ open, onOpenChange, projectId, flow }: { open: 
               ))}
             </ol>
             <div className="flex items-center gap-3">
-              <Button size="sm" disabled={cols.length >= MAX_COLUMNS} onClick={() => setCols((prev) => [...prev, { key: `new-${++seq}`, name: '', category: 'active' }])}><Plus aria-hidden="true" /> Add column</Button>
+              <Button size="sm" disabled={cols.length >= MAX_COLUMNS} onClick={() => setCols((prev) => [...prev, { key: `new-${++seq}`, name: '', category: '' }])}><Plus aria-hidden="true" /> Add column</Button>
               <span className="text-xs text-muted">Saved columns keep their category and cannot be removed here. Up to {MAX_COLUMNS} columns.</span>
             </div>
           </section>
@@ -136,9 +142,8 @@ export function WorkflowDialog({ open, onOpenChange, projectId, flow }: { open: 
                           {from.key === to.key ? (
                             <span className="text-muted" aria-label="Same column">—</span>
                           ) : (
-                            <input
-                              type="checkbox"
-                              className="size-4 accent-[var(--accent)]"
+                            <Checkbox
+                              className="justify-center"
                               aria-label={`${from.name || `Column ${i + 1}`} to ${to.name || `Column ${j + 1}`}`}
                               checked={edges.has(`${from.key}>${to.key}`)}
                               onChange={() => toggle(from.key, to.key)}

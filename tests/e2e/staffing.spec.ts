@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
 import { apiAs, BASE, loadUntil, reserveAccountLink, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { choose, expectPickerValue } from './pickers';
 
 /*
  * Contract 0.8.0 browser acceptance (docs/backend/api-handoff.md, "Team Lead, staffing and specialties"), through the
@@ -87,11 +88,11 @@ test('CEO invites with a specialty, edits and clears it; role and specialty disp
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Invite', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Invite a person' });
-  await expect(dialog.getByLabel('Department')).toHaveValue('software');
+  await expectPickerValue(dialog, 'Department', 'Software Development');
   await dialog.getByLabel('Name').fill(shared.name);
   await dialog.getByLabel('Email').fill(email('dana'));
-  await dialog.getByLabel('Role').selectOption({ label: 'Senior Developer' });
-  await dialog.getByLabel('Primary specialty').selectOption({ label: 'Database Administrator' });
+  await choose(dialog, 'Role', 'Senior Developer');
+  await choose(dialog, 'Primary specialty', 'Database Administrator');
   await expectAxeClean(page);
   await reserveAccountLink();
   await dialog.getByRole('button', { name: 'Create invitation' }).click();
@@ -112,7 +113,7 @@ test('CEO invites with a specialty, edits and clears it; role and specialty disp
     await page.getByRole('menuitem', { name: menuItem }).click();
     const edit = page.getByRole('dialog', { name: `Specialty for ${shared.name}` });
     await expect(edit.getByText('Role stays Senior Developer.', { exact: false })).toBeVisible();
-    await edit.getByLabel('Primary specialty').selectOption({ label: option });
+    await choose(edit, 'Primary specialty', option);
     await edit.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(toast, { exact: true })).toBeVisible();
     await expect(edit).toBeHidden();

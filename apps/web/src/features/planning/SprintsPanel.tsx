@@ -1,4 +1,5 @@
 import { CalendarRange, Flag, Play, Plus, Square, X } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Project, Sprint, Task } from '@/api/contract';
@@ -6,11 +7,14 @@ import { fieldErrors, isApiError } from '@/api/errors';
 import { useBurndown, useCapacity, useCreateMilestone, useCreateSprint, useMilestones, useSprintLifecycle, useSprints } from '@/api/planning';
 import { flattenPages, newIdempotencyKey, useTasks } from '@/api/queries';
 import { usePlanTask } from '@/api/tasks-extra';
+import { DateField } from '@/design-system/date-field';
+import { ChoiceField } from '@/design-system/choice';
+import { withNone } from '@/design-system/catalog-choices';
 import { Badge, StatusChip } from '@/design-system/badge';
 import { Button } from '@/design-system/button';
 import { BarList, LineChart } from '@/design-system/charts';
 import { ConfirmDialog, Dialog, DialogContent } from '@/design-system/dialog';
-import { Field, Input, Select, Textarea } from '@/design-system/field';
+import { Field, Input, Textarea } from '@/design-system/field';
 import { Panel } from '@/design-system/page';
 import { EmptyState, ErrorState, LoadMore, Skeleton } from '@/design-system/states';
 import { toast } from '@/design-system/toast';
@@ -20,7 +24,8 @@ import { formatDate, formatMinutes } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { reportWriteError, useTaskHref } from '../tasks/shared';
 
-const SPRINT_TONE = { planned: 'neutral', active: 'info', closed: 'success' } as const;
+/** Badge tone by sprint state code (presentation only); labels and order come from the catalog (`sprintStates`). */
+const SPRINT_TONE: Partial<Record<string, 'neutral' | 'info' | 'success'>> = { planned: 'neutral', active: 'info', closed: 'success' };
 const range = (s: Pick<Sprint, 'startsOn' | 'endsOn'>) => `${formatDate(s.startsOn, { month: 'short', day: 'numeric' })} – ${formatDate(s.endsOn, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
 function CreateSprintDialog({ open, onOpenChange, project }: { open: boolean; onOpenChange: (o: boolean) => void; project: Project }) {
@@ -58,8 +63,8 @@ function CreateSprintDialog({ open, onOpenChange, project }: { open: boolean; on
           <Field label="Name" required error={errors.name}>{(p) => <Input {...p} value={v.name} maxLength={200} autoFocus placeholder="Sprint 12" onChange={(e) => setV({ ...v, name: e.target.value })} />}</Field>
           <Field label="Goal" required error={errors.goal}>{(p) => <Textarea {...p} value={v.goal} maxLength={1000} rows={2} onChange={(e) => setV({ ...v, goal: e.target.value })} />}</Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Starts" required error={errors.startsOn}>{(p) => <Input {...p} type="date" value={v.startsOn} onChange={(e) => setV({ ...v, startsOn: e.target.value })} />}</Field>
-            <Field label="Ends" required error={errors.endsOn}>{(p) => <Input {...p} type="date" value={v.endsOn} min={v.startsOn} onChange={(e) => setV({ ...v, endsOn: e.target.value })} />}</Field>
+            <DateField label="Starts" required error={errors.startsOn} value={v.startsOn} max={v.endsOn || undefined} onChange={(d) => setV({ ...v, startsOn: d })} />
+            <DateField label="Ends" required error={errors.endsOn} value={v.endsOn} min={v.startsOn || undefined} onChange={(d) => setV({ ...v, endsOn: d })} />
           </div>
         </form>
       </DialogContent>
@@ -70,7 +75,7 @@ function CreateSprintDialog({ open, onOpenChange, project }: { open: boolean; on
 function CloseSprintDialog({ sprint, sprints, project, onClose }: { sprint: Sprint; sprints: Sprint[]; project: Project; onClose: () => void }) {
   const { close } = useSprintLifecycle(project.id);
   const targets = sprints.filter((s) => s.state === 'planned' && s.id !== sprint.id);
-  const [carryTo, setCarryTo] = useState(targets[0]?.id ?? '');
+  const [carryTo, setCarryTo] = useState('');
   return (
     <ConfirmDialog
       open
@@ -86,14 +91,8 @@ function CloseSprintDialog({ sprint, sprints, project, onClose }: { sprint: Spri
         )
       }
     >
-      <Field label="Unfinished tasks" hint="Tasks not done or cancelled move to the chosen sprint.">
-        {(p) => (
-          <Select {...p} value={carryTo} onChange={(e) => setCarryTo(e.target.value)}>
-            <option value="">Return to the backlog (no sprint)</option>
-            {targets.map((s) => <option key={s.id} value={s.id}>{s.name} ({range(s)})</option>)}
-          </Select>
-        )}
-      </Field>
+      <ChoiceField label="Unfinished tasks" hint="Tasks not done or cancelled move to the chosen sprint." value={carryTo} onChange={setCarryTo}
+        options={withNone('Return to the backlog (no sprint)', targets.map((s) => ({ id: s.id, label: s.name, description: range(s) })))} />
     </ConfirmDialog>
   );
 }
@@ -162,6 +161,7 @@ function Burndown({ project, sprint }: { project: Project; sprint: Sprint }) {
 }
 
 function SprintDetail({ project, sprint, sprints }: { project: Project; sprint: Sprint; sprints: Sprint[] }) {
+  const catalog = useCatalog();
   const tasks = useTasks(project.id, { sprintId: sprint.id, sort: 'rank' }, { limit: 50 });
   const items = flattenPages(tasks.data);
   const href = useTaskHref();
@@ -193,7 +193,7 @@ function SprintDetail({ project, sprint, sprints }: { project: Project; sprint: 
       >
         <div className="flex flex-col gap-4 p-4">
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-            <div><dt className="text-muted">Status</dt><dd><Badge tone={SPRINT_TONE[sprint.state]}>{sprint.state}</Badge></dd></div>
+            <div><dt className="text-muted">Status</dt><dd><Badge tone={SPRINT_TONE[sprint.state] ?? 'neutral'}>{catalog.label('sprintStates', sprint.state)}</Badge></dd></div>
             <div><dt className="text-muted">Dates</dt><dd>{range(sprint)}</dd></div>
             <div><dt className="text-muted">Tasks</dt><dd className="tabular">{done}/{items.length}{tasks.hasNextPage ? '+' : ''} done</dd></div>
             <div><dt className="text-muted">Estimate</dt><dd className="tabular">{formatMinutes(estimate)}</dd></div>
@@ -230,10 +230,13 @@ export function SprintsPanel({ project }: { project: Project }) {
   const sprints = useSprints(project.id);
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  const catalog = useCatalog();
+  // Grouped by the catalog's sprint-state order, then by start date.
   const list = useMemo(() => {
-    const order = { active: 0, planned: 1, closed: 2 } as const;
-    return [...flattenPages(sprints.data)].sort((a, b) => order[a.state] - order[b.state] || (a.startsOn < b.startsOn ? (a.state === 'closed' ? 1 : -1) : 1));
-  }, [sprints.data]);
+    const order = new Map<string, number>(catalog.options('sprintStates').map((o, i) => [o.code, i]));
+    const rank = (state: string) => order.get(state) ?? order.size;
+    return [...flattenPages(sprints.data)].sort((a, b) => rank(a.state) - rank(b.state) || (a.startsOn < b.startsOn ? (a.state === 'closed' ? 1 : -1) : 1));
+  }, [sprints.data, catalog]);
   const selectedId = params.get('sprint');
   const selected = list.find((s) => s.id === selectedId) ?? list[0];
   const select = (id: string) => setParams((prev) => { const n = new URLSearchParams(prev); n.set('sprint', id); return n; }, { replace: true, preventScrollReset: true });
@@ -253,7 +256,7 @@ export function SprintsPanel({ project }: { project: Project }) {
               <li key={s.id}>
                 <button type="button" onClick={() => select(s.id)} aria-current={s.id === selected?.id ? 'true' : undefined}
                   className={cn('flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left hover:bg-surface-2', s.id === selected?.id && 'bg-accent-soft text-accent-soft-ink hover:bg-accent-soft')}>
-                  <span className="flex w-full items-center gap-2"><span className="min-w-0 flex-1 truncate font-medium">{s.name}</span><Badge tone={SPRINT_TONE[s.state]}>{s.state}</Badge></span>
+                  <span className="flex w-full items-center gap-2"><span className="min-w-0 flex-1 truncate font-medium">{s.name}</span><Badge tone={SPRINT_TONE[s.state] ?? 'neutral'}>{catalog.label('sprintStates', s.state)}</Badge></span>
                   <span className="text-xs text-muted">{range(s)}</span>
                 </button>
               </li>
@@ -307,7 +310,7 @@ export function MilestonesPanel({ project }: { project: Project }) {
           <form id="ms-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             {error ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
             <Field label="Title" required>{(p) => <Input {...p} value={title} maxLength={200} autoFocus onChange={(e) => setTitle(e.target.value)} />}</Field>
-            <Field label="Due date" required>{(p) => <Input {...p} type="date" value={due} onChange={(e) => setDue(e.target.value)} />}</Field>
+            <DateField label="Due date" required value={due} onChange={setDue} />
           </form>
         </DialogContent>
       </Dialog>

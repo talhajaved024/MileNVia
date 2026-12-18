@@ -1,8 +1,71 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-11 · Contract `@pm/contracts` **0.19.0** (see `handoff-requests.md` for hashes) ·
+Owner: Claude Code · Updated 2026-12-18 · Contract `@pm/contracts` **0.21.1** (see `handoff-requests.md` for hashes) ·
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
+
+**2026-12-18, contract 0.21.1: themed pickers, database-driven vocabulary, Bug Reporter and two-factor challenge.**
+Three slices on the local branch `backend/bug-reporter`, all uncommitted, verified together:
+
+- **Bug Reporter and the six-box two-factor challenge (0.20.0)** cover People invites with no specialty, project
+  membership, the Bugs-only workspace, the report form with screenshot or text evidence, and submission tracking. The
+  challenge has six digit boxes over one input, submits on its own, and accepts recovery codes. Screens and states are
+  in `ui-handoff.md`.
+- **Database-driven vocabulary (0.21.x)** takes every list, label, order, limit, file type and eligibility rule from
+  `GET /lookups` (`useCatalog()`, behind `LookupsGate`) or from scoped endpoints, with no fallback data. The inventory is
+  `ui-handoff.md` §1a; the rule is in CLAUDE.md.
+- **Themed controls (React Aria)** replace every dropdown, date and date-time input, searchable selector and checkbox
+  with design-system components (`ui-handoff.md` §1b). `node scripts/audit-web-controls.mjs --check` **exits 0**: no
+  native `<select>`, `<datalist>` or date/time input remains. The only native inputs left are the two file inputs,
+  behind their buttons.
+
+| Gate | Command | Result | Status |
+|---|---|---|---|
+| Strict typecheck (app, configs, E2E) | `npm run typecheck` | 0 errors | PASS |
+| Lint, zero warnings | `npm run lint` | 0 problems | PASS |
+| Unit / component | `npm test` | 24 files, **230 tests passed** (new `pickers.test.tsx` 12, `lookups.test.tsx` 7) | PASS |
+| Production build + initial JS | `npm run build`, `npm run bundle:report` | **191.9 KB** / 250 KB; React Aria absent from the entry chunk, so sign-in loads no picker code | PASS |
+| Native picker audit | `node scripts/audit-web-controls.mjs --check` (repo root) | 0 blocking sites, exit 0 | PASS |
+| Browser E2E, canonical (fresh database, production preview, real 0.21.1 API, Gmail variables unset, 1 retry) | `npm run test:browser` (repo root) | **101 passed, 0 failed, 2 flaky**, 7.9 min. Includes `bugs` 8/8, `totp` 3/3, `lookups` 6/6, `update`, CSV export, responsive and axe | PASS (2 flaky, fixed below) |
+| Browser E2E, new `controls.spec.ts` after the flaky fix (dev server + isolated 0.21.1 API) | `npx playwright test controls.spec.ts --retries=0 --repeat-each=2` | **20/20 passed** | PASS |
+| Database-level lookup edit appearing without a rebuild | — | The API has no lookup write endpoint and the UI must not touch SQLite. A changed `/lookups` response is shown after a refresh in the browser (`lookups.spec.ts`). A real database edit needs the owner's approval and a Codex-run step | NOT RUN |
+| Manual screen reader, 200 % zoom of the pickers, touch on a real device | — | — | NOT RUN |
+
+`controls.spec.ts` checks the pickers against the real API:
+- In the Create project dialog, the first Escape closes the listbox, calendar or search list and the next closes the
+  dialog. Focus returns to the trigger.
+- The task drawer saves one exact `YYYY-MM-DD` from a calendar pick. Opening the calendar, browsing months and typing
+  save nothing, and Escape restores the saved date.
+- An open listbox and calendar cause no page overflow at 320, 390, 768, 1024, 1440 and 1920 px.
+- axe passes with an open listbox and an open calendar in light and dark.
+
+The two flaky tests were these axe checks. On the first attempt axe measured while the theme's colour transitions were
+still running. They now wait until no finite animation is running.
+
+Bugs found and fixed while verifying the controls:
+1. A calendar popover in the task drawer ran off the right edge. React Aria clamps popovers wrongly when their
+   container is offset from the viewport. Modals now portal pickers into a full-viewport, click-through layer, and
+   dialogs are centred without a transform.
+2. While a list was open, the field's accessible name gained the required asterisk ("Timezone *"). The asterisk now
+   sits outside the `<Label>`.
+3. Focus stayed on the dialog container after a picker closed inside a modal. It now returns to the trigger.
+4. Escape on an unsaved typed date inside the task drawer closed the drawer. The first Escape now only discards the
+   draft.
+5. Leaving a search list re-sent the same selection, which would save twice on fields that save on change. A choice
+   equal to the current value is now ignored.
+6. Days of the neighbouring months were struck through as if unavailable. They are now dimmed; strikethrough means
+   outside the allowed range.
+
+Behaviour changes:
+- Closing a sprint defaults to "Return to the backlog" instead of silently preselecting the next sprint.
+- A saved time zone that the catalog no longer lists is shown disabled, not offered again.
+- Manual time entries are read in the profile time zone shown next to the field, which is also the zone the entry list
+  uses. A time skipped by a clock change is refused.
+
+Updated specs:
+- `selectOption`, date `fill` and `.check()` calls now go through `tests/e2e/pickers.ts`.
+- `bugs.spec.ts` follows the catalog-driven evidence wording: "not a real PNG image" and "Files can be at most
+  4,999,999 bytes".
 
 **Contract 0.19.0.** People highlights the signed-in CEO with the theme accent and a You badge. Active department accounts show Online or Offline with a filled or outlined dot and text. The department list refreshes every 30 seconds while visible. All 66 real-API browser tests passed, including presence and the People axe check; all 183 frontend unit/component tests passed.
 

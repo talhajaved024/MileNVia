@@ -1,15 +1,19 @@
 import { AlertTriangle, ExternalLink, SearchX, Trash2 } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { MARKETING_PRIORITIES, MARKETING_STATUSES, type MarketingBrand, type MarketingTask } from '@/api/contract';
+import type { MarketingBrand, MarketingTask } from '@/api/contract';
 import { describeError, isApiError } from '@/api/errors';
 import { forgetInaccessible, useDeleteMarketingTask, useEditMarketingTask, useMarketingTask } from '@/api/marketing';
 import { useQueryClient } from '@tanstack/react-query';
 import { useIdentity } from '@/auth/session';
-import { MARKETING_PRIORITY_META, MARKETING_STATUS_META, MarketingPriorityChip, MarketingStatusChip } from '@/design-system/badge';
+import { DateField } from '@/design-system/date-field';
+import { ChoiceField } from '@/design-system/choice';
+import { catalogChoices, withNone } from '@/design-system/catalog-choices';
+import { MarketingPriorityChip, MarketingStatusChip } from '@/design-system/badge';
 import { Button } from '@/design-system/button';
 import { ConfirmDialog } from '@/design-system/dialog';
-import { Field, Input, Select, Textarea } from '@/design-system/field';
+import { Field, Input, Textarea } from '@/design-system/field';
 import { Sheet } from '@/design-system/sheet';
 import { EmptyState, ErrorState, Skeleton } from '@/design-system/states';
 import { toast } from '@/design-system/toast';
@@ -141,12 +145,8 @@ function TaskForm({ task, brand, onClose }: { task: MarketingTask; brand: Market
     }
   };
 
-  const statusOptions = (
-    <>
-      <option value="">Not set</option>
-      {MARKETING_STATUSES.map((s) => <option key={s} value={s}>{MARKETING_STATUS_META[s].label}</option>)}
-    </>
-  );
+  const catalog = useCatalog();
+  const statusOptions = withNone('Not set', catalogChoices(catalog, 'marketingStatuses', { current: draft.status }));
   const href = safeHref(task.link);
 
   return (
@@ -192,17 +192,11 @@ function TaskForm({ task, brand, onClose }: { task: MarketingTask; brand: Market
               <Field label="Task title" required error={errors.title}>{(p) => <Input {...p} value={draft.title} maxLength={200} onChange={(e) => set('title', e.target.value)} />}</Field>
               <Field label="Task description" error={errors.description}>{(p) => <Textarea {...p} value={draft.description} maxLength={8000} onChange={(e) => set('description', e.target.value)} />}</Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Assigned date" error={errors.assignedDate}>{(p) => <Input {...p} type="date" value={draft.assignedDate} onChange={(e) => set('assignedDate', e.target.value)} />}</Field>
-                <Field label="Deadline" error={errors.deadline}>{(p) => <Input {...p} type="date" value={draft.deadline} onChange={(e) => set('deadline', e.target.value)} />}</Field>
+                <DateField label="Assigned date" error={errors.assignedDate} value={draft.assignedDate} max={draft.deadline || undefined} onChange={(d) => set('assignedDate', d)} />
+                <DateField label="Deadline" error={errors.deadline} value={draft.deadline} min={draft.assignedDate || undefined} onChange={(d) => set('deadline', d)} />
               </div>
-              <Field label="Priority" error={errors.priority}>
-                {(p) => (
-                  <Select {...p} value={draft.priority} onChange={(e) => set('priority', e.target.value as TaskDraft['priority'])}>
-                    <option value="">Not set</option>
-                    {MARKETING_PRIORITIES.map((v) => <option key={v} value={v}>{MARKETING_PRIORITY_META[v].label}</option>)}
-                  </Select>
-                )}
-              </Field>
+              <ChoiceField label="Priority" error={errors.priority} value={draft.priority} onChange={(code) => set('priority', code as TaskDraft['priority'])}
+                options={withNone('Not set', catalogChoices(catalog, 'marketingPriorities', { current: draft.priority }))} />
               <OwnersPicker value={draft.owners} onChange={(owners) => set('owners', owners)} error={errors.owners} forTask={task.id} />
             </>
           ) : (
@@ -210,7 +204,7 @@ function TaskForm({ task, brand, onClose }: { task: MarketingTask; brand: Market
               <ReadOnly label="Description">{task.description}</ReadOnly>
               <ReadOnly label="Assigned date">{cellDate(task.assignedDate)}</ReadOnly>
               <ReadOnly label="Deadline">{cellDate(task.deadline)}</ReadOnly>
-              <ReadOnly label="Priority">{task.priority ? MARKETING_PRIORITY_META[task.priority].label : ''}</ReadOnly>
+              <ReadOnly label="Priority">{task.priority ? catalog.label('marketingPriorities', task.priority) : ''}</ReadOnly>
             </dl>
           )}
         </Section>
@@ -222,11 +216,9 @@ function TaskForm({ task, brand, onClose }: { task: MarketingTask; brand: Market
                 <Field label="Current progress (%)" error={errors.progress} hint="0–100. Leave blank if not tracked.">
                   {(p) => <Input {...p} type="number" inputMode="numeric" min={0} max={100} step={1} value={draft.progress} onChange={(e) => set('progress', e.target.value)} />}
                 </Field>
-                <Field label="Status" error={errors.status}>
-                  {(p) => <Select {...p} value={draft.status} onChange={(e) => set('status', e.target.value as TaskDraft['status'])}>{statusOptions}</Select>}
-                </Field>
+                <ChoiceField label="Status" error={errors.status} value={draft.status} onChange={(code) => set('status', code as TaskDraft['status'])} options={statusOptions} />
               </div>
-              <Field label="Completion date" error={errors.completionDate}>{(p) => <Input {...p} type="date" value={draft.completionDate} onChange={(e) => set('completionDate', e.target.value)} />}</Field>
+              <DateField label="Completion date" error={errors.completionDate} value={draft.completionDate} onChange={(d) => set('completionDate', d)} />
               <Field label="Remarks / latest update" error={errors.remarks}>{(p) => <Textarea {...p} value={draft.remarks} maxLength={4000} onChange={(e) => set('remarks', e.target.value)} />}</Field>
               <Field label="Link" error={errors.link} hint="A full web address, for example https://drive.example.com/folder.">
                 {(p) => <Input {...p} type="url" inputMode="url" value={draft.link} maxLength={2048} onChange={(e) => set('link', e.target.value)} />}
@@ -235,7 +227,7 @@ function TaskForm({ task, brand, onClose }: { task: MarketingTask; brand: Market
           ) : (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <ReadOnly label="Current progress">{cellProgress(task.progress)}</ReadOnly>
-              <ReadOnly label="Status">{task.status ? MARKETING_STATUS_META[task.status].label : ''}</ReadOnly>
+              <ReadOnly label="Status">{task.status ? catalog.label('marketingStatuses', task.status) : ''}</ReadOnly>
               <ReadOnly label="Completion date">{cellDate(task.completionDate)}</ReadOnly>
               <ReadOnly label="Remarks / latest update">{task.remarks}</ReadOnly>
             </dl>

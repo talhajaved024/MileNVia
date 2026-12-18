@@ -1,29 +1,26 @@
 import { ChartPie } from 'lucide-react';
+import { useIdentity } from '@/auth/session';
+import { useCatalog } from '@/api/lookups';
 import { useMemo } from 'react';
 import { NavLink } from 'react-router';
 import { type AnalyticsWorkspace, useWorkspaceAnalytics } from '@/api/analytics';
 import { flattenPages } from '@/api/queries';
 import { useAccess } from '@/auth/access';
-import { useIdentity } from '@/auth/session';
 import { CategoryLegend, DataTable, DoughnutChart, StackedBars, type StackedRow } from '@/design-system/charts';
 import { PageHeader, Panel } from '@/design-system/page';
 import { EmptyState, ErrorState, LoadMore, Skeleton } from '@/design-system/states';
 import { cn } from '@/lib/cn';
 import { categoriesFor, countsOf } from './status';
 
-/** Roles whose analytics are their own assignments only (server-scoped; this only words the page). */
-const PERSONAL_ROLES = new Set(['junior', 'trainee', 'marketing_contributor']);
-
-const COPY: Record<AnalyticsWorkspace, { label: string; scope: string; personal: string }> = {
+/** The server scopes every chart to what the person can see (their own work, for some roles), so one wording fits all. */
+const COPY: Record<AnalyticsWorkspace, { label: string; scope: string }> = {
   software: {
     label: 'Software',
     scope: 'Current status and assignments of the software tasks you can see. Archived projects and tasks are left out.',
-    personal: 'Your assigned software tasks by status.',
   },
   marketing: {
     label: 'Marketing',
     scope: 'Current status and owners of the marketing tasks you can see. Deleted rows are left out.',
-    personal: 'Your marketing tasks by status.',
   },
 };
 
@@ -34,16 +31,14 @@ const COPY: Record<AnalyticsWorkspace, { label: string; scope: string; personal:
  */
 export function AnalyticsPage({ workspace }: { workspace: AnalyticsWorkspace }) {
   const access = useAccess();
-  const identity = useIdentity();
-  const personal = PERSONAL_ROLES.has(identity.role);
   const copy = COPY[workspace];
   const both = access.software && access.marketing;
 
   return (
     <>
-      <PageHeader title="Analytics" description={personal ? copy.personal : copy.scope} actions={both ? <WorkspaceSwitch /> : undefined} />
+      <PageHeader title="Analytics" description={copy.scope} actions={both ? <WorkspaceSwitch /> : undefined} />
       <div className="mx-auto w-full max-w-[1400px] p-4 md:p-6">
-        <Charts key={workspace} workspace={workspace} personal={personal} />
+        <Charts key={workspace} workspace={workspace} />
       </div>
     </>
   );
@@ -60,20 +55,24 @@ function WorkspaceSwitch() {
   );
 }
 
-function Charts({ workspace, personal }: { workspace: AnalyticsWorkspace; personal: boolean }) {
+function Charts({ workspace }: { workspace: AnalyticsWorkspace }) {
+  const identity = useIdentity();
   const query = useWorkspaceAnalytics(workspace);
   const pages = query.data?.pages;
   // Totals repeat on every page: the newest page has the freshest copy.
   const latest = pages?.[pages.length - 1];
   const people = useMemo(() => flattenPages(query.data), [query.data]);
+  const catalog = useCatalog();
+  // Worded from the server-scoped rows, not from role codes: only the signed-in person's own row means a personal view.
+  const personal = people.length > 0 && people.every((p) => p.userId === identity.id);
   const overall = useMemo(() => countsOf(latest?.byStatus ?? []), [latest]);
   const rows: StackedRow[] = useMemo(
     () => people.map((p) => ({ key: p.userId, label: p.name, total: p.total, counts: countsOf(p.byStatus) })),
     [people],
   );
   const categories = useMemo(
-    () => categoriesFor(workspace, [...overall.keys(), ...rows.flatMap((r) => [...r.counts.keys()])]),
-    [workspace, overall, rows],
+    () => categoriesFor(workspace, [...overall.keys(), ...rows.flatMap((r) => [...r.counts.keys()])], catalog),
+    [workspace, overall, rows, catalog],
   );
 
   if (query.isPending) {
@@ -90,7 +89,7 @@ function Charts({ workspace, personal }: { workspace: AnalyticsWorkspace; person
   if (total === 0 && people.length === 0) {
     return (
       <EmptyState title="No tasks to chart yet" icon={<ChartPie />}>
-        {personal ? 'Charts appear here once tasks are assigned to you.' : `Charts appear here once there are ${COPY[workspace].label.toLowerCase()} tasks you can see.`}
+        {`Charts appear here once there are ${COPY[workspace].label.toLowerCase()} tasks you can see.`}
       </EmptyState>
     );
   }

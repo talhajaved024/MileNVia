@@ -1,8 +1,9 @@
 import { ChevronDown } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useState } from 'react';
-import { TASK_STATES, type Task, type TaskState } from '@/api/contract';
+import type { Task, TaskState } from '@/api/contract';
 import { useTransitionTask } from '@/api/queries';
-import { STATE_META, StatusChip } from '@/design-system/badge';
+import { stateLook, StatusChip } from '@/design-system/badge';
 import { Field, Textarea } from '@/design-system/field';
 import { ConfirmDialog } from '@/design-system/dialog';
 import { announce } from '@/design-system/live-region';
@@ -17,13 +18,14 @@ export function needsReason(from: TaskState, to: TaskState): boolean {
 
 export function useTaskTransition(projectId?: string) {
   const transition = useTransitionTask(projectId);
+  const catalog = useCatalog();
   const [pending, setPending] = useState<{ task: Task; to: TaskState } | null>(null);
   const [reason, setReason] = useState('');
 
   const run = (task: Task, to: TaskState, why?: string) =>
     transition.mutateAsync({ task, state: to, reason: why }).then(
       (updated) => {
-        announce(`Task #${updated.number} moved to ${STATE_META[updated.state].label}`);
+        announce(`Task #${updated.number} moved to ${catalog.label('taskStates', updated.state)}`);
       },
       (error) => {
         toast.fromError(error, `Could not move task #${task.number}`);
@@ -47,7 +49,7 @@ export function useTaskTransition(projectId?: string) {
       onOpenChange={(open) => !open && setPending(null)}
       tone="primary"
       title={pending.task.state === 'review' ? 'Request changes' : 'Reopen task'}
-      description={`Move #${pending.task.number} to ${STATE_META[pending.to].label}. Add a short reason for the history.`}
+      description={`Move #${pending.task.number} to ${catalog.label('taskStates', pending.to)}. Add a short reason for the history.`}
       confirmLabel={pending.task.state === 'review' ? 'Request changes' : 'Reopen'}
       onConfirm={async () => {
         const why = reason.trim();
@@ -71,25 +73,27 @@ export function useTaskTransition(projectId?: string) {
 export function TaskStateMenu({ task, projectId, size = 'md' }: { task: Task; projectId?: string; size?: 'sm' | 'md' }) {
   const { request, dialog } = useTaskTransition(projectId);
   // Server-evaluated: workflow transitions + the user's role/assignment (Task.allowedStates).
-  const allowed = task.allowedStates.filter((s) => s !== task.state);
+  const catalog = useCatalog();
+  // Server order from the catalog; the choices themselves are the task's own `allowedStates`.
+  const allowed = catalog.sorted('taskStates', task.allowedStates.filter((s) => s !== task.state));
   if (!task.canTransition || allowed.length === 0) return <StatusChip state={task.state} />;
   return (
     <>
       <Menu>
         <MenuTrigger
           className={cn('inline-flex items-center gap-1 rounded-full transition-base hover:brightness-95', size === 'sm' && 'touch-target')}
-          aria-label={`Status: ${STATE_META[task.state].label}. Change status`}
+          aria-label={`Status: ${catalog.label('taskStates', task.state)}. Change status`}
         >
           <StatusChip state={task.state} />
           <ChevronDown className="size-3.5 text-muted" aria-hidden="true" />
         </MenuTrigger>
         <MenuContent align="start">
           <MenuLabel>Move to</MenuLabel>
-          {TASK_STATES.filter((s) => allowed.includes(s)).map((s) => {
-            const Icon = STATE_META[s].icon;
+          {allowed.map((s) => {
+            const Icon = stateLook(s).icon;
             return (
               <MenuItem key={s} onSelect={() => request(task, s)}>
-                <Icon aria-hidden="true" /> {STATE_META[s].label}
+                <Icon aria-hidden="true" /> {catalog.label('taskStates', s)}
               </MenuItem>
             );
           })}

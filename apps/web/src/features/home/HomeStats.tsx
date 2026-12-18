@@ -1,5 +1,5 @@
-import { STATE_META } from '@/design-system/badge';
 import { useCompanyDashboard, useDashboard } from '@/api/queries';
+import { useCatalog } from '@/api/lookups';
 import { Panel } from '@/design-system/page';
 import { ErrorState, Skeleton } from '@/design-system/states';
 import { cn } from '@/lib/cn';
@@ -32,6 +32,7 @@ export function PersonalStats() {
 
 /** CEO company-wide aggregates (spec §01). */
 export function CompanyOverview() {
+  const catalog = useCatalog();
   const d = useCompanyDashboard(true);
   if (d.isError) return <ErrorState compact error={d.error} onRetry={() => void d.refetch()} />;
   const states = d.data?.states.filter((s) => s.count > 0) ?? [];
@@ -59,7 +60,7 @@ export function CompanyOverview() {
             </div>
             <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {states.map((s) => (
-                <li key={s.state} className="tabular"><span className="text-muted">{STATE_META[s.state].label}</span> {s.count}</li>
+                <li key={s.state} className="tabular"><span className="text-muted">{catalog.label('taskStates', s.state)}</span> {s.count}</li>
               ))}
             </ul>
           </>

@@ -3,18 +3,21 @@ import { RadioGroup } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { usePreferences } from '@/app/preferences';
 import { useIdentity } from '@/auth/session';
-import { DOMAIN_LABEL, RoleBadge, specialtyLabel } from '@/design-system/badge';
+import { RoleBadge } from '@/design-system/badge';
+import { ComboField } from '@/design-system/combo';
 import { PageHeader, Panel } from '@/design-system/page';
 import { Link } from 'react-router';
 import { useServerPreferences, useUpdatePreferences } from '@/api/account';
-import { accountDomain, type Preferences, SPECIALTIES_BY_DOMAIN } from '@/api/contract';
-import { Select } from '@/design-system/field';
+import type { Preferences } from '@/api/contract';
+import { useCatalog } from '@/api/lookups';
 import { toast } from '@/design-system/toast';
-import { TIMEZONES } from '@/lib/timezones';
 import { SecuritySection } from './Security';
 import type { Density, ThemePreference } from '@/lib/ui-preferences';
 
-function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ value: T; label: string; hint: string }>; onChange: (v: T) => void }) {
+/** Descriptions shown under the catalog's theme and density choices, keyed by code (presentation only). */
+const HINTS: Record<string, string> = { system: 'Follow your device', light: 'Bright canvas', dark: 'Low-light canvas', comfortable: '40px rows', compact: '32px rows' };
+
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ value: T; label: string; hint?: string }>; onChange: (v: T) => void }) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-base font-medium">{label}</legend>
@@ -31,7 +34,7 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
             </span>
             <span className="flex flex-col gap-0.5">
               <span className="font-medium">{o.label}</span>
-              <span className="text-sm text-muted">{o.hint}</span>
+              {o.hint ? <span className="text-sm text-muted">{o.hint}</span> : null}
             </span>
           </RadioGroup.Item>
         ))}
@@ -75,6 +78,13 @@ function useSyncedPreferences() {
 export function SettingsPage() {
   const identity = useIdentity();
   const { prefs, server, saving, setTheme, setDensity, setTimezone } = useSyncedPreferences();
+  const catalog = useCatalog();
+  const domain = catalog.domainOf(identity) ?? '';
+  const zone = server.data?.timezone ?? identity.timezone;
+  // Server list order; the saved zone stays selectable even when it is a legacy alias (claude-lookups.md).
+  // A saved zone the server no longer offers stays visible but cannot be chosen again.
+  const zones = [...(catalog.timezones.includes(zone) ? [] : [{ id: zone, label: `${zone} (no longer offered)`, disabled: true }]), ...catalog.timezones.map((tz) => ({ id: tz, label: tz }))];
+  const choices = <T extends string>(group: 'themes' | 'densities') => catalog.options(group).map((o) => ({ value: o.code as T, label: o.label, hint: HINTS[o.code] }));
   return (
     <>
       <PageHeader title="Settings" />
@@ -82,14 +92,12 @@ export function SettingsPage() {
         <Panel title="Profile">
           <dl className="divide-y divide-border">
             <Row label="Name">{identity.name}</Row>
-            <Row label="Department">{DOMAIN_LABEL[accountDomain(identity)]}</Row>
+            <Row label="Department">{catalog.domainLabel(domain)}</Row>
             <Row label="Role"><RoleBadge role={identity.role} /></Row>
             {/* Departments with specialties (0.10.0); a CEO sees one only if an older profile recorded it. */}
-            {identity.specialty || SPECIALTIES_BY_DOMAIN[accountDomain(identity)].length ? <Row label="Specialty"><span className={identity.specialty ? undefined : 'text-muted'}>{specialtyLabel(identity.specialty)}</span></Row> : null}
+            {identity.specialty || catalog.specialtiesIn(domain).length ? <Row label="Specialty"><span className={identity.specialty ? undefined : 'text-muted'}>{catalog.specialtyLabel(identity.specialty) ?? 'Not set'}</span></Row> : null}
             <Row label="Timezone">
-              <Select aria-label="Timezone" className="w-full max-w-xs" value={server.data?.timezone ?? identity.timezone} disabled={!server.data || saving} onChange={(e) => setTimezone(e.target.value)}>
-                {[...new Set([server.data?.timezone ?? identity.timezone, ...TIMEZONES])].map((tz) => <option key={tz} value={tz}>{tz}</option>)}
-              </Select>
+              <ComboField label="Timezone" hideLabel className="w-full max-w-xs" options={zones} value={zone} disabled={!server.data || saving} onChange={setTimezone} />
             </Row>
           </dl>
         </Panel>
@@ -99,20 +107,13 @@ export function SettingsPage() {
               label="Theme"
               value={prefs.theme}
               onChange={setTheme}
-              options={[
-                { value: 'system', label: 'System', hint: 'Follow your device' },
-                { value: 'light', label: 'Light', hint: 'Bright canvas' },
-                { value: 'dark', label: 'Dark', hint: 'Low-light canvas' },
-              ]}
+              options={choices<ThemePreference>('themes')}
             />
             <Choice<Density>
               label="Density"
               value={prefs.density}
               onChange={setDensity}
-              options={[
-                { value: 'comfortable', label: 'Comfortable', hint: '40px rows' },
-                { value: 'compact', label: 'Compact', hint: '32px rows' },
-              ]}
+              options={choices<Density>('densities')}
             />
             <p className="text-xs text-muted" aria-live="polite">{saving ? 'Saving to your account…' : server.isError ? 'Saved on this device; your account copy could not be loaded.' : 'Saved to your account and applied on every device you sign in to.'}</p>
           </div>

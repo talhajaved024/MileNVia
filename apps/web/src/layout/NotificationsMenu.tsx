@@ -1,4 +1,5 @@
 import { type UseInfiniteQueryResult, type InfiniteData, useQueries } from '@tanstack/react-query';
+import { type Catalog, useCatalog } from '@/api/lookups';
 import { Bell, BellOff } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { type ReactNode, useId, useState } from 'react';
@@ -10,7 +11,6 @@ import { useFallbackInterval, useLiveState } from '@/api/live';
 import { useMarketingNotifications, useReadMarketingNotification } from '@/api/marketing';
 import { flattenPages } from '@/api/queries';
 import { qk } from '@/api/query-keys';
-import { MARKETING_STATUS_META } from '@/design-system/badge';
 import { IconButton } from '@/design-system/button';
 import { EmptyState, ErrorState, LoadMore, Skeleton } from '@/design-system/states';
 import { cn } from '@/lib/cn';
@@ -28,14 +28,14 @@ export function actorLabel(n: { actorName?: string | null }): string {
 }
 
 /** What happened to a marketing task or brand (contract 0.14.0), as a verb phrase after the actor's name. */
-export function describeMarketingEvent(n: Pick<MarketingNotification, 'type' | 'status'>): string {
+export function describeMarketingEvent(n: Pick<MarketingNotification, 'type' | 'status'>, catalog: Catalog): string {
   switch (n.type) {
     case 'task_created':
       return 'created a task';
     case 'task_assigned':
       return 'changed who owns a task';
     case 'status_changed':
-      return n.status ? `moved a task to ${MARKETING_STATUS_META[n.status].label}` : 'cleared the status of a task';
+      return n.status ? `moved a task to ${catalog.label('marketingStatuses', n.status)}` : 'cleared the status of a task';
     case 'task_updated':
       return 'updated a task';
     case 'task_deleted':
@@ -108,6 +108,7 @@ function SoftwareFeed({ feed, items, open, onOpen }: { feed: Feed<Notification>;
 
 /** Marketing tracker notifications (0.14.0): the server sends the task code, title and brand with each item. */
 function MarketingFeed({ feed, items, onOpen }: { feed: Feed<MarketingNotification>; items: MarketingNotification[]; onOpen: (n: MarketingNotification) => void }) {
+  const catalog = useCatalog();
   return (
     <FeedState feed={feed} items={items} empty="Updates on marketing tasks you own, created or manage appear here.">
       <ul className="divide-y divide-border">
@@ -116,7 +117,7 @@ function MarketingFeed({ feed, items, onOpen }: { feed: Feed<MarketingNotificati
             key={n.id}
             unread={!n.read}
             onClick={() => onOpen(n)}
-            line1={<><span className="font-medium">{actorLabel(n)}</span> {describeMarketingEvent(n)}</>}
+            line1={<><span className="font-medium">{actorLabel(n)}</span> {describeMarketingEvent(n, catalog)}</>}
             line2={n.taskCode ? `${n.taskCode} ${n.taskTitle ?? ''} · ${n.brandName}` : n.brandName}
             when={n.createdAt}
           />

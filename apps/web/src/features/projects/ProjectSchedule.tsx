@@ -1,10 +1,11 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Task } from '@/api/contract';
 import { flattenPages, useMembers, useTasks } from '@/api/queries';
 import type { TaskFilters } from '@/api/query-keys';
-import { STATE_META } from '@/design-system/badge';
+import { stateLook } from '@/design-system/badge';
 import { Button, IconButton } from '@/design-system/button';
 import { EmptyState, ErrorState, Skeleton } from '@/design-system/states';
 import { cn } from '@/lib/cn';
@@ -14,7 +15,8 @@ import { useTaskHref } from '../tasks/shared';
 import { useProjectContext } from './ProjectHub';
 import { FilterBar, useTaskFilters } from './TaskFilters';
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** ISO weekday code (1 = Monday … 7 = Sunday) of a YYYY-MM-DD date, the catalog's `weekdays` key. */
+const isoWeekday = (day: string) => String(((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7) + 1);
 const MAX_PAGES = 10;
 
 /** Every task matching the filters inside a date window (pages fetched until exhausted, bounded). */
@@ -45,7 +47,8 @@ function useParam(name: string, fallback: string, valid: (v: string) => boolean)
 function TaskChip({ task, projectKey, today, href }: { task: Task; projectKey: string; today: string; href: string }) {
   const overdue = isOverdue(task.dueDate, task.state, today);
   const done = task.state === 'done' || task.state === 'cancelled';
-  const Icon = STATE_META[task.state].icon;
+  const Icon = stateLook(task.state).icon;
+  const catalog = useCatalog();
   return (
     <Link
       to={href}
@@ -57,7 +60,7 @@ function TaskChip({ task, projectKey, today, href }: { task: Task; projectKey: s
       )}
     >
       <Icon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="sr-only">{projectKey}-{task.number}, {STATE_META[task.state].label}{overdue ? ', overdue' : ''}: </span>
+      <span className="sr-only">{projectKey}-{task.number}, {catalog.label('taskStates', task.state)}{overdue ? ', overdue' : ''}: </span>
       <span className="truncate">{task.title}</span>
     </Link>
   );
@@ -72,6 +75,7 @@ export function ProjectCalendar() {
   const controls = useTaskFilters({ allowSort: false });
   const members = useMembers(project.id);
   const people = useMemo(() => flattenPages(members.data), [members.data]);
+  const catalog = useCatalog();
   const grid = useMemo(() => monthGrid(`${month}-01`), [month]);
   const first = grid[0] ?? `${month}-01`;
   const last = grid[grid.length - 1] ?? `${month}-28`;
@@ -110,7 +114,7 @@ export function ProjectCalendar() {
           <table className="hidden w-full table-fixed border-collapse overflow-hidden rounded-xl border border-border bg-surface @3xl:table">
             <caption className="sr-only">Tasks due in {label}</caption>
             <thead>
-              <tr>{WEEKDAYS.map((d) => <th key={d} scope="col" className="border-b border-border bg-surface-2 py-1.5 text-xs font-medium text-muted">{d}</th>)}</tr>
+              <tr>{grid.slice(0, 7).map((d) => <th key={d} scope="col" className="border-b border-border bg-surface-2 py-1.5 text-xs font-medium text-muted">{catalog.label('weekdays', isoWeekday(d))}</th>)}</tr>
             </thead>
             <tbody>
               {Array.from({ length: 6 }, (_, w) => (
@@ -176,6 +180,7 @@ const SPAN_DAYS = 42;
 
 /** Gantt-style timeline of start → due bars over a six-week window (FE-S2-TIMELINE). */
 export function ProjectTimeline() {
+  const catalog = useCatalog();
   const { project } = useProjectContext();
   const today = todayIn(project.timezone);
   const [start, setStart] = useParam('from', startOfWeek(addDays(today, -7)), (v) => /^\d{4}-\d{2}-\d{2}$/.test(v));
@@ -238,7 +243,7 @@ export function ProjectTimeline() {
                     <Link
                       to={href(t.id)}
                       preventScrollReset
-                      aria-label={`${project.key}-${t.number} ${t.title}, ${dates}, ${STATE_META[t.state].label}${overdue ? ', overdue' : ''}`}
+                      aria-label={`${project.key}-${t.number} ${t.title}, ${dates}, ${catalog.label('taskStates', t.state)}${overdue ? ', overdue' : ''}`}
                       className={cn(
                         'absolute top-1.5 flex h-6 items-center overflow-hidden rounded-md border px-2 text-xs font-medium hover:shadow-md',
                         overdue ? 'border-danger/50 bg-danger-soft text-danger' : done ? 'border-success/40 bg-success-soft text-ink' : 'border-accent/40 bg-accent-soft text-accent-soft-ink',

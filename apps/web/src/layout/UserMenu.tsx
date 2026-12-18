@@ -1,14 +1,15 @@
 import { LogIn, LogOut, Monitor, Moon, Settings, Sun } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useNavigate } from 'react-router';
 import { usePreferences } from '@/app/preferences';
 import { useIdentity, useLogout } from '@/auth/session';
 import { Avatar } from '@/design-system/avatar';
-import { ROLE_LABEL } from '@/design-system/badge';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from '@/design-system/menu';
 import { toast } from '@/design-system/toast';
 
 export function UserMenu() {
   const identity = useIdentity();
+  const catalog = useCatalog();
   const logout = useLogout();
   const navigate = useNavigate();
   const { theme, update } = usePreferences();
@@ -21,7 +22,7 @@ export function UserMenu() {
       <MenuContent className="w-60">
         <div className="px-2 py-2">
           <div className="truncate text-base font-medium">{identity.name}</div>
-          <div className="text-sm text-muted">{ROLE_LABEL[identity.role]}</div>
+          <div className="text-sm text-muted">{catalog.roleLabel(identity.role)}</div>
         </div>
         <MenuSeparator />
         <MenuLabel>Theme</MenuLabel>

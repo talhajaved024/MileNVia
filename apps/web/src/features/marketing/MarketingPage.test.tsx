@@ -9,6 +9,8 @@ import { createQueryClient } from '@/app/query-client';
 import { Toaster } from '@/design-system/toast';
 import { TooltipProvider } from '@/design-system/tooltip';
 import { expectNoAxeViolations } from '@/test/axe';
+import { picker, pickerOptions } from '@/test/pickers';
+import { CatalogProvider } from '@/test/catalog';
 import { MarketingPage } from './MarketingPage';
 
 const CONTRIBUTOR: Identity = {
@@ -62,10 +64,12 @@ function renderPage(path = '/marketing') {
   const router = createMemoryRouter([{ path: '/marketing', element: <MarketingPage /> }], { initialEntries: [path] });
   const result = render(
     <QueryClientProvider client={queryClient}>
+      <CatalogProvider>
       <TooltipProvider>
         <RouterProvider router={router} />
         <Toaster />
       </TooltipProvider>
+      </CatalogProvider>
     </QueryClientProvider>,
   );
   return { ...result, router };
@@ -118,7 +122,7 @@ describe('Brand tracker', () => {
     // Owners cannot delete rows they did not create (canDelete false).
     expect(within(sheet).queryByRole('button', { name: /Delete/ })).toBeNull();
     // Seven statuses plus blank (contract 0.11.0).
-    expect(within(within(sheet).getByLabelText('Status')).getAllByRole('option').map((o) => o.textContent)).toEqual(
+    expect(await pickerOptions(picker(sheet, 'Status'))).toEqual(
       ['Not set', 'Planned', 'In Progress', 'In Review', 'Blocked', 'On Hold', 'Completed', 'Cancelled'],
     );
     fireEvent.change(within(sheet).getByLabelText(/Remarks/), { target: { value: 'Draft sent' } });

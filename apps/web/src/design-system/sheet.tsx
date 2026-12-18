@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { useReturnFocus } from './focus';
+import { keepModalOpenForPicker, OverlayContainerContext, useModalContainer } from './overlay-container';
 
 /**
  * Side sheet (right drawer on >=768px, full-screen sheet on mobile) for detail views and mobile nav.
@@ -32,10 +33,12 @@ export function Sheet({ open, onOpenChange, ...rest }: SheetProps) {
 
 function SheetPanel({ title, side = 'right', children, headerActions, className, hideTitle = false }: Omit<SheetProps, 'open' | 'onOpenChange'>) {
   const { ref, onCloseAutoFocus } = useReturnFocus();
+  const { container, layer } = useModalContainer();
   return (
         <D.Content
           ref={ref}
           onCloseAutoFocus={onCloseAutoFocus}
+          onEscapeKeyDown={keepModalOpenForPicker}
           aria-describedby={undefined}
           className={cn(
             'fixed inset-y-0 z-50 flex w-full flex-col border-border bg-surface shadow-lg focus:outline-none',
@@ -43,6 +46,7 @@ function SheetPanel({ title, side = 'right', children, headerActions, className,
             className,
           )}
         >
+          <OverlayContainerContext.Provider value={container}>
           <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
             <D.Title className={cn('min-w-0 flex-1 truncate text-base font-semibold', hideTitle && 'sr-only')}>{title}</D.Title>
             {hideTitle ? <div className="flex-1" /> : null}
@@ -52,6 +56,8 @@ function SheetPanel({ title, side = 'right', children, headerActions, className,
             </D.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+          </OverlayContainerContext.Provider>
+          {layer}
         </D.Content>
   );
 }

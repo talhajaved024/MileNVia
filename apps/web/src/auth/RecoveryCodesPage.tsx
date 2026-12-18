@@ -1,6 +1,7 @@
 import { Copy, Download } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+import { Checkbox } from '@/design-system/checkbox';
 import { Button } from '@/design-system/button';
 import { toast } from '@/design-system/toast';
 import { APP_SLUG, Logo } from '@/layout/Logo';
@@ -31,7 +32,7 @@ export function RecoveryCodesPage() {
             <Button size="sm" onClick={() => void navigator.clipboard?.writeText(text).then(() => toast.success('Codes copied'), () => toast.error('Could not copy'))}><Copy aria-hidden="true" /> Copy</Button>
             <Button size="sm" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain' })); a.download = `${APP_SLUG}-recovery-codes.txt`; a.click(); URL.revokeObjectURL(a.href); }}><Download aria-hidden="true" /> Download</Button>
           </div>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--accent)]" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I saved my recovery codes somewhere safe.</label>
+          <Checkbox className="text-sm" checked={saved} onChange={setSaved}>I saved my recovery codes somewhere safe.</Checkbox>
           <Button variant="primary" disabled={!saved} onClick={finish}>Continue to sign in</Button>
         </main>
       </div>

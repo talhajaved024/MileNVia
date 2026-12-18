@@ -1,11 +1,12 @@
 import { AlertCircle, GripVertical, MoreHorizontal, Plus, Settings2 } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import type { Member, Task, TaskState, Workflow, WorkflowColumn } from '@/api/contract';
+import type { Member, Task, Workflow, WorkflowColumn } from '@/api/contract';
 import { flattenPages, useMembers, useTasks } from '@/api/queries';
 import { useMoveTask, useWorkflow } from '@/api/tasks-extra';
 import { Avatar } from '@/design-system/avatar';
-import { STATE_META } from '@/design-system/badge';
+import { stateLook } from '@/design-system/badge';
 import { Button, IconButton } from '@/design-system/button';
 import { ConfirmDialog } from '@/design-system/dialog';
 import { Field, Textarea } from '@/design-system/field';
@@ -338,7 +339,9 @@ function BoardColumn({
   const cards = useMemo(() => flattenPages(tasks.data), [tasks.data]);
   const href = useTaskHref();
   useEffect(() => register(column.id, cards), [register, column.id, cards]);
-  const Icon = STATE_META[column.category].icon;
+  const Icon = stateLook(column.category).icon;
+  const catalog = useCatalog();
+  const categoryLabel = catalog.label('taskStates', column.category);
   const marker = drag?.target?.columnId === column.id ? drag.target.index : null;
   // Position of each card among the column's cards excluding the dragged one (matches Target.index).
   const draggedId = drag?.task.id;
@@ -360,7 +363,7 @@ function BoardColumn({
       <h2 id={`col-${column.id}`} className="flex h-10 items-center gap-2 px-3 text-sm font-semibold">
         <Icon className="size-4 text-muted" aria-hidden="true" />
         <span className="truncate">{column.name}</span>
-        {column.name !== STATE_META[column.category].label ? <span className="sr-only">({STATE_META[column.category].label})</span> : null}
+        {column.name !== categoryLabel ? <span className="sr-only">({categoryLabel})</span> : null}
         <span className="tabular ml-auto text-xs font-medium text-muted">{tasks.isPending ? '' : `${cards.length}${tasks.hasNextPage ? '+' : ''}`}<span className="sr-only"> tasks</span></span>
       </h2>
       <ol className="flex min-h-16 flex-col gap-2 px-2 pb-2">
@@ -489,7 +492,7 @@ function Card({
             <MenuContent>
               <MenuLabel>Move to</MenuLabel>
               {targets.map((c) => {
-                const I = STATE_META[c.category as TaskState].icon;
+                const I = stateLook(c.category).icon;
                 return <MenuItem key={c.id} onSelect={() => onMoveTo(t, c.id)}><I aria-hidden="true" /> {c.name}</MenuItem>;
               })}
             </MenuContent>

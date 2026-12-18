@@ -1,4 +1,5 @@
 import { ArrowRight, FolderKanban, SquareCheckBig } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { Link } from 'react-router';
 import type { Project } from '@/api/contract';
 import { useReviewQueue } from '@/api/account';
@@ -56,6 +57,7 @@ function ProjectProgressRow({ project }: { project: Project }) {
 
 export function HomePage() {
   const identity = useIdentity();
+  const catalog = useCatalog();
   const work = useMyWork();
   const projects = useProjects();
   const tz = identity.timezone;
@@ -117,8 +119,9 @@ export function HomePage() {
               <ul className="divide-y divide-border">{active.map((p) => <ProjectProgressRow key={p.id} project={p} />)}</ul>
             )}
           </Panel>
-          {identity.role === 'ceo' ? (
-            <Panel title={<span className="flex items-center gap-2">Company overview <Badge tone="accent">CEO</Badge></span>}>
+          {/* Company-wide figures for the organization's administrator (server capability, not a role code). */}
+          {identity.canManageUsers ? (
+            <Panel title={<span className="flex items-center gap-2">Company overview <Badge tone="accent">{catalog.roleLabel(identity.role)}</Badge></span>}>
               <CompanyOverview />
             </Panel>
           ) : null}

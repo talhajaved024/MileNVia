@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
 import { apiAs, BASE, hasRole, reserveAccountLink, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { choose, expectPickerValue, pickerOptions } from './pickers';
 
 /*
  * Contract 0.11.0 browser acceptance, BE-MKT-03 (docs/backend/api-handoff.md, "Integration and acceptance"), against the
@@ -139,13 +140,13 @@ test('CEO invites a marketing department Manager with Web Development', async ({
   await page.goto('/admin?tab=users&dept=marketing');
   await page.getByRole('button', { name: 'Invite', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Invite a person' });
-  await expect(dialog.getByLabel('Department')).toHaveValue('marketing');
+  await expectPickerValue(dialog, 'Department', 'Marketing');
   // The department-wide Manager comes first; "Manager" inside the Marketing department.
-  await expect(dialog.getByLabel('Role').locator('option')).toHaveText(['Choose a role', 'Manager', 'Marketing Manager', 'Marketing Contributor']);
+  expect(await pickerOptions(dialog, 'Role')).toEqual(['Manager', 'Marketing Manager', 'Marketing Contributor']);
   await dialog.getByLabel('Name').fill(director.name);
   await dialog.getByLabel('Email').fill(director.email);
-  await dialog.getByLabel('Role').selectOption({ label: 'Manager' });
-  await dialog.getByLabel('Primary specialty').selectOption({ label: 'Web Development' });
+  await choose(dialog, 'Role', 'Manager');
+  await choose(dialog, 'Primary specialty', 'Web Development');
   await reserveAccountLink();
   await dialog.getByRole('button', { name: 'Create invitation' }).click();
   const link = page.getByRole('dialog', { name: 'Invitation link' });
@@ -184,7 +185,7 @@ test('the department Manager has marketing only, Analytics first, and assigns a 
   const create = page.getByRole('dialog', { name: 'New brand' });
   await create.getByLabel('Brand name').fill(brand.name);
   await create.getByLabel('Brand code').fill(brand.code);
-  await create.getByLabel('Marketing manager').selectOption({ label: managerA.name });
+  await choose(create, 'Marketing manager', managerA.name);
   await create.getByRole('button', { name: 'Create brand' }).click();
   const section = brandSection(page);
   await expect(section.getByText(`Managed by ${managerA.name}`)).toBeVisible();
@@ -218,7 +219,7 @@ test('a contributor moves the shared task to In Review with a remark and link, a
   await expect(sheet.getByRole('heading', { name: shared.title })).toBeVisible();
   await expect(sheet.getByLabel('Task title')).toHaveCount(0);
   await expect(sheet.getByRole('button', { name: /Delete/ })).toHaveCount(0);
-  await sheet.getByLabel('Status').selectOption({ label: 'In Review' });
+  await choose(sheet, 'Status', 'In Review');
   await sheet.getByLabel(/Remarks/).fill('Cut ready for review');
   await sheet.getByLabel(/^Link/).fill('https://drive.example.com/atlas-cut');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
@@ -254,7 +255,7 @@ test('after a transfer the former manager keeps full edit of their own row; a st
   await section.getByRole('button', { name: `More actions for ${brand.name}` }).click();
   await director_.getByRole('menuitem', { name: /Edit brand/ }).click();
   const edit = director_.getByRole('dialog', { name: `Edit ${brand.name}` });
-  await edit.getByLabel('Marketing manager').selectOption({ label: managerB.name });
+  await choose(edit, 'Marketing manager', managerB.name);
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(director_.getByText('Brand transferred').first()).toBeVisible();
   await director_.context().close();

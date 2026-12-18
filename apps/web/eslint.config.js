@@ -18,4 +18,13 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  {
+    // Database-driven vocabulary (docs/backend/claude-lookups.md): production code reads GET /lookups only. The contract
+    // fixture and the test catalog built from it stay in tests.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/test/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ group: ['**/fixtures/**', '**/contracts/fixtures/*', '@/test/*', '**/test/catalog'], message: 'Static lookup data is for tests only; use useCatalog() (GET /lookups).' }] }],
+    },
+  },
 );

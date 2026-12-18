@@ -1,8 +1,10 @@
 import { Check, Plus, Search, X } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useId, useState } from 'react';
-import { MAX_MARKETING_OWNERS, type MarketingPerson } from '@/api/contract';
+import type { MarketingPerson } from '@/api/contract';
 import { describeError } from '@/api/errors';
 import { useMarketingPeople } from '@/api/marketing';
+import { Button } from '@/design-system/button';
 import { Input } from '@/design-system/field';
 import { Spinner } from '@/design-system/spinner';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -15,11 +17,12 @@ import { cn } from '@/lib/cn';
  */
 export function OwnersPicker({ value, onChange, error, disabled, forTask }: { value: MarketingPerson[]; onChange: (next: MarketingPerson[]) => void; error?: string; disabled?: boolean; /** The row being edited (contract 0.11.0 `forTask`). */ forTask?: string }) {
   const id = useId();
+  const { marketingOwners: maxOwners } = useCatalog().limits;
   const [query, setQuery] = useState('');
   const q = useDebouncedValue(query.trim().slice(0, 80), 250);
   const people = useMarketingPeople('owner', q, !disabled, 25, forTask);
   const selected = new Set(value.map((p) => p.id));
-  const full = value.length >= MAX_MARKETING_OWNERS;
+  const full = value.length >= maxOwners;
   const toggle = (person: MarketingPerson) =>
     onChange(selected.has(person.id) ? value.filter((p) => p.id !== person.id) : full ? value : [...value, person]);
   const results = people.data?.items ?? [];
@@ -56,7 +59,10 @@ export function OwnersPicker({ value, onChange, error, disabled, forTask }: { va
             {people.isPending ? (
               <div className="flex justify-center p-3"><Spinner label="Loading contributors" /></div>
             ) : people.isError ? (
-              <p role="alert" className="p-3 text-sm text-danger">{describeError(people.error).message}</p>
+              <div role="alert" className="flex flex-wrap items-center gap-2 p-3 text-sm text-danger">
+                {describeError(people.error).message}
+                <Button size="sm" onClick={() => void people.refetch()}>Retry</Button>
+              </div>
             ) : results.length === 0 ? (
               <p className="p-3 text-sm text-muted">{q ? 'No contributor matches that name.' : 'No active marketing contributors.'}</p>
             ) : (
@@ -85,7 +91,7 @@ export function OwnersPicker({ value, onChange, error, disabled, forTask }: { va
         </>
       )}
       {error ? <p id={`${id}-error`} className="text-sm text-danger">{error}</p> : null}
-      <p id={`${id}-hint`} className="text-xs text-muted">{full ? `The maximum of ${MAX_MARKETING_OWNERS} owners is reached.` : 'Owners can update progress, status, completion date, remarks and link.'}</p>
+      <p id={`${id}-hint`} className="text-xs text-muted">{full ? `The maximum of ${maxOwners} owners is reached.` : 'Owners can update progress, status, completion date, remarks and link.'}</p>
     </fieldset>
   );
 }

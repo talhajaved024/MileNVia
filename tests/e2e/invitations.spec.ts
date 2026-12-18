@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { apiAs, loadUntil, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
+import { choose } from './pickers';
 
 /*
  * Contract 0.12.0 browser acceptance, BE-INV-01 (docs/backend/api-handoff.md), through the real UI and API.
@@ -55,7 +56,7 @@ test('manual delivery: invite shows the link once and the row reads "Invitation 
   const invite = page.getByRole('dialog', { name: 'Invite a person' });
   await invite.getByLabel('Name').fill(person.name);
   await invite.getByLabel('Email').fill(person.email);
-  await invite.getByLabel('Role').selectOption({ label: 'Junior Developer' });
+  await choose(invite, 'Role', 'Junior Developer');
   await reserveAccountLink();
   await invite.getByRole('button', { name: 'Create invitation' }).click();
 

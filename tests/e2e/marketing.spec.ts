@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, type Browser, expect, type Locator, type Page, request, test } from '@playwright/test';
 import { apiAs, BASE, hasRole, loginFor, reserveRedeem, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { choose, setDate } from './pickers';
 
 /*
  * Contract 0.9.0 browser acceptance, BE-MKT-01 (docs/backend/api-handoff.md, "Browser acceptance"), through the real UI
@@ -118,7 +119,7 @@ test('CEO creates brands under different managers; marketing roles get no softwa
     await dialog.getByLabel('Brand name').fill(brand.name);
     await dialog.getByLabel('Brand code').fill(brand.code.toLowerCase()); // normalized to uppercase as typed
     await expect(dialog.getByLabel('Brand code')).toHaveValue(brand.code);
-    await dialog.getByLabel('Marketing manager').selectOption({ label: manager });
+    await choose(dialog, 'Marketing manager', manager);
     await dialog.getByRole('button', { name: 'Create brand' }).click();
     await expect(dialog).toBeHidden();
     const section = brandSection(page, brand);
@@ -131,7 +132,7 @@ test('CEO creates brands under different managers; marketing roles get no softwa
   const dup = page.getByRole('dialog', { name: 'New brand' });
   await dup.getByLabel('Brand name').fill('Duplicate');
   await dup.getByLabel('Brand code').fill(brandA.code);
-  await dup.getByLabel('Marketing manager').selectOption({ label: managerA.name });
+  await choose(dup, 'Marketing manager', managerA.name);
   await dup.getByRole('button', { name: 'Create brand' }).click();
   await expect(dup.getByText('This code is already used by another brand.')).toBeVisible();
   await dup.getByRole('button', { name: 'Cancel' }).click();
@@ -186,9 +187,9 @@ test('Manager A adds a shared task, a single-owner task and an unassigned row; s
   };
 
   await addTask(sharedTask.title, [contributorA.name, contributorB.name], async (d) => {
-    await d.getByLabel('Assigned date').fill('2026-12-01');
-    await d.getByLabel('Deadline').fill('2026-12-20');
-    await d.getByLabel('Priority').selectOption({ label: 'High' });
+    await setDate(d, 'Assigned date', '2026-12-01');
+    await setDate(d, 'Deadline', '2026-12-20');
+    await choose(d, 'Priority', 'High');
   });
   await addTask(ownTask.title, [contributorA.name]);
   await addTask(unassigned.title, []);
@@ -260,7 +261,7 @@ test('Contributor A updates their rows only: 90% + Completed with a blank comple
   await expect(sheet.getByLabel('Task title')).toHaveCount(0); // planning fields are the manager's
   await expect(sheet.getByLabel('Deadline')).toHaveCount(0);
   await sheet.getByLabel('Current progress (%)').fill('90');
-  await sheet.getByLabel('Status').selectOption({ label: 'Completed' });
+  await choose(sheet, 'Status', 'Completed');
   await sheet.getByLabel('Link').fill('https://drive.example.com/reel');
   await expectAxeClean(page);
   const patch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes(`/marketing/tasks/${sharedTask.id}`));
@@ -368,7 +369,7 @@ test('CEO transfers a brand: the new manager gains it; the previous manager keep
   await section.getByRole('button', { name: `More actions for ${brandA.name}` }).click();
   await page.getByRole('menuitem', { name: /Edit brand/ }).click();
   const dialog = page.getByRole('dialog', { name: `Edit ${brandA.name}` });
-  await dialog.getByLabel('Marketing manager').selectOption({ label: managerB.name });
+  await choose(dialog, 'Marketing manager', managerB.name);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Brand transferred').first()).toBeVisible();
   await expect(section.getByText(`Managed by ${managerB.name}`)).toBeVisible();

@@ -53,6 +53,15 @@ frontend performance.
 - Mutations send `expectedVersion` from the last server entity and `Idempotency-Key` where the contract accepts one.
   Optimistic updates roll back on failure and are replaced by the committed entity.
 - Query keys come from `src/api/query-keys.ts`; the whole cache is cleared on login/logout.
+- **Database-driven data (owner rule, 2026-12-18, applies to every feature; `docs/backend/claude-lookups.md`):** no
+  production list, dropdown, label, ordering, limit, file type, role mapping or eligibility rule is written in the
+  frontend. Vocabulary comes from `GET /lookups` through `useCatalog()` (loaded once per identity by `LookupsGate`,
+  server order and labels); records come from their scoped, paginated endpoints; access comes from `Identity`/entity
+  capabilities. Icons, tones, colours and hint text may be keyed by code but never generate choices. No fallback data:
+  a failed load shows Retry and Sign out; an unknown code shows its raw value; a dropped saved value stays visible but
+  disabled (`CatalogOptions`) and is never submitted; nothing is preselected silently. Missing data goes to Codex in
+  `handoff-requests.md` before a control is added. The contract fixture is for tests only (`src/test/catalog.tsx`;
+  ESLint enforces it).
 
 ## Commands (run from `apps/web`)
 

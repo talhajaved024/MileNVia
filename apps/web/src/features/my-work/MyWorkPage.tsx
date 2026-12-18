@@ -1,35 +1,39 @@
 import { SquareCheckBig, X } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useReviewQueue } from '@/api/account';
-import { TASK_STATES, type Task, type TaskSort, type TaskState } from '@/api/contract';
+import type { Task, TaskSort, TaskState } from '@/api/contract';
 import { flattenPages, useMyWork } from '@/api/queries';
 import type { MyWorkFilters } from '@/api/query-keys';
-import { STATE_META } from '@/design-system/badge';
+import { DateField } from '@/design-system/date-field';
+import { ChoiceField } from '@/design-system/choice';
+import { catalogChoices, withNone } from '@/design-system/catalog-choices';
 import { Button } from '@/design-system/button';
-import { Input, Select } from '@/design-system/field';
 import { PageHeader, Panel } from '@/design-system/page';
 import { EmptyState, ErrorState, ListSkeleton, LoadMore } from '@/design-system/states';
 import { TaskDrawer } from '../tasks/TaskDrawer';
 import { TaskRows } from './MyWorkList';
 
-const ORDER: TaskState[] = ['review', 'active', 'todo', 'backlog', 'done', 'cancelled'];
-const SORTS: Partial<Record<TaskSort, string>> = { due: 'Due date', updated: 'Recently updated', number: 'Number' };
 
-/** My Work: review queue (/me/reviews) and assigned work (/me/work) with URL-persisted server filters. */
+/**
+ * My Work: review queue (/me/reviews) and assigned work (/me/work) with URL-persisted server filters. Statuses, their
+ * grouping order and the sorts come from the catalog (`myWorkStates`, `myWorkSorts`); only offered codes reach the server.
+ */
 export function MyWorkPage() {
   const [params, setParams] = useSearchParams();
+  const catalog = useCatalog();
   const get = (k: string) => params.get(k) ?? '';
   const filters: MyWorkFilters = useMemo(() => {
     const state = params.get('state') ?? '';
     const sort = params.get('sort') ?? '';
     return {
-      ...(TASK_STATES.includes(state as TaskState) ? { state: state as TaskState } : {}),
+      ...(catalog.has('myWorkStates', state) ? { state: state as TaskState } : {}),
       ...(params.get('from') ? { dueFrom: params.get('from') ?? '' } : {}),
       ...(params.get('to') ? { dueTo: params.get('to') ?? '' } : {}),
-      ...(sort in SORTS ? { sort: sort as TaskSort } : {}),
+      ...(catalog.has('myWorkSorts', sort) ? { sort: sort as TaskSort } : {}),
     };
-  }, [params]);
+  }, [params, catalog]);
   const set = (k: string, v: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
   const filtered = Boolean(filters.state || filters.dueFrom || filters.dueTo);
   const work = useMyWork(filters);
@@ -38,26 +42,21 @@ export function MyWorkPage() {
   const items = flattenPages(work.data);
   const groups = useMemo(() => {
     if (filters.sort) return [['all', items] as const];
-    const map = new Map<TaskState, Task[]>(TASK_STATES.map((s) => [s, []]));
-    for (const t of items) map.get(t.state)?.push(t);
-    return ORDER.map((s) => [s, map.get(s) ?? []] as const).filter(([, list]) => list.length > 0);
-  }, [items, filters.sort]);
+    const map = new Map<TaskState, Task[]>();
+    for (const t of items) map.set(t.state, [...(map.get(t.state) ?? []), t]);
+    return catalog.sorted('myWorkStates', [...map.keys()]).map((s) => [s, map.get(s) ?? []] as const);
+  }, [items, filters.sort, catalog]);
 
   return (
     <>
       <PageHeader title="My Work" description="Tasks assigned to you or waiting for your review, across your projects." />
       <div className="flex flex-col gap-4 p-4 md:p-6">
         <div className="flex flex-wrap items-end gap-2" role="search" aria-label="Filter my work">
-          <Select aria-label="Status" className="h-8 w-auto text-sm" value={get('state')} onChange={(e) => set('state', e.target.value)}>
-            <option value="">All statuses</option>
-            {TASK_STATES.map((s) => <option key={s} value={s}>{STATE_META[s].label}</option>)}
-          </Select>
-          <Input type="date" aria-label="Due from" className="h-8 w-auto text-sm" value={get('from')} onChange={(e) => set('from', e.target.value)} />
-          <Input type="date" aria-label="Due to" className="h-8 w-auto text-sm" value={get('to')} min={get('from') || undefined} onChange={(e) => set('to', e.target.value)} />
-          <Select aria-label="Sort" className="h-8 w-auto text-sm" value={get('sort')} onChange={(e) => set('sort', e.target.value)}>
-            <option value="">Group by status</option>
-            {(Object.keys(SORTS) as TaskSort[]).map((s) => <option key={s} value={s}>Sort: {SORTS[s]}</option>)}
-          </Select>
+          <ChoiceField label="Status" hideLabel size="sm" triggerClassName="min-w-36" options={withNone('All statuses', catalogChoices(catalog, 'myWorkStates'))} value={get('state')} onChange={(v) => set('state', v)} />
+          <DateField label="Due from" hideLabel size="sm" value={get('from')} max={get('to') || undefined} onChange={(v) => set('from', v)} />
+          <DateField label="Due to" hideLabel size="sm" value={get('to')} min={get('from') || undefined} onChange={(v) => set('to', v)} />
+          <ChoiceField label="Sort" hideLabel size="sm" triggerClassName="min-w-36" value={get('sort')} onChange={(v) => set('sort', v)}
+            options={withNone('Group by status', catalog.options('myWorkSorts').map((s) => ({ id: s.code, label: `Sort: ${s.label}` })))} />
           {filtered || filters.sort ? <Button size="sm" variant="ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}><X aria-hidden="true" /> Clear</Button> : null}
         </div>
         {reviews.isError ? (
@@ -82,7 +81,7 @@ export function MyWorkPage() {
           </Panel>
         ) : (
           groups.map(([state, list]) => (
-            <Panel key={state} title={state === 'all' ? `Your tasks · ${list.length}${work.hasNextPage ? '+' : ''}` : `${STATE_META[state].label} · ${list.length}`}>
+            <Panel key={state} title={state === 'all' ? `Your tasks · ${list.length}${work.hasNextPage ? '+' : ''}` : `${catalog.label('taskStates', state)} · ${list.length}`}>
               <TaskRows tasks={list} />
             </Panel>
           ))

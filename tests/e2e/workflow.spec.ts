@@ -1,5 +1,6 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { apiAs, type RoleName, stateFile, uniqueKey } from './fixtures';
+import { choose } from './pickers';
 
 /*
  * Spec §01 essential scenario, through the real UI and API:
@@ -69,8 +70,8 @@ test('CEO adds members and creates an assigned task in the UI', async ({ browser
   await page.getByRole('button', { name: 'New task' }).first().click();
   const taskDialog = page.getByRole('dialog', { name: 'New task' });
   await taskDialog.getByLabel('Title').fill('Implement login audit trail');
-  await taskDialog.getByLabel('Assignee').selectOption({ label: 'junior · Junior Developer' });
-  await taskDialog.getByLabel('Reviewer').selectOption({ label: 'senior · Senior Developer' });
+  await choose(taskDialog, 'Assignee', 'junior');
+  await choose(taskDialog, 'Reviewer', 'senior');
   await taskDialog.getByRole('button', { name: 'Create task' }).click();
 
   // The new task opens in the deep-linkable drawer with a server-assigned number.
