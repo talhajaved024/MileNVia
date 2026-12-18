@@ -1,9 +1,11 @@
 import { mkdir, readdir, rm, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { closeDueBugs } from "./bug-workflow.mjs";
 import { maintain } from "./maintenance.mjs";
 export function jobStep(db, op, arg) {
   const now = Date.now();
+  if (op === "closeDueBugs") return closeDueBugs(db, now);
   if (op === "resetJobs") {
     db.exec("UPDATE jobs SET state='failed' WHERE state='running'");
     return true;
@@ -40,8 +42,13 @@ export async function startJobs(client, { file, uploads, backups, results }) {
   await client.call("resetJobs");
   let running = null,
     stopping = false,
+    nextBugCheck = 0,
     nextMaintenance = Date.now() + 300000;
   async function perform() {
+    if (Date.now() >= nextBugCheck) {
+      const count = await client.call("closeDueBugs");
+      nextBugCheck = Date.now() + (count === 100 ? 0 : 10000);
+    }
     if (Date.now() >= nextMaintenance) {
       nextMaintenance = Date.now() + 300000;
       await maintain(client, { uploads, results });

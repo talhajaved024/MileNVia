@@ -289,9 +289,13 @@ type MoveContext = { snapshots: Array<[readonly unknown[], unknown]> };
  */
 export function useMoveTask(projectId: string) {
   const queryClient = useQueryClient();
-  return useMutation<Task, Error, { task: Task; columnId: string; category: TaskState; beforeId?: string; reason?: string }, MoveContext>({
-    mutationFn: ({ task, columnId, beforeId, reason }) =>
-      api.post('/tasks/{task}/move', { path: { task: task.id }, body: { expectedVersion: task.version, columnId, ...(beforeId ? { beforeId } : {}), ...(reason ? { reason } : {}) } }),
+  return useMutation<Task, Error, { task: Task; columnId: string; category: TaskState; beforeId?: string; reason?: string; transition?: boolean }, MoveContext>({
+    // `transition` (bug board, 0.22.0): a status change with no position goes to /transition and the server picks the
+    // workflow column; `columnId` is then only the optimistic placeholder until the committed task replaces it.
+    mutationFn: ({ task, columnId, category, beforeId, reason, transition }) =>
+      transition
+        ? api.post('/tasks/{task}/transition', { path: { task: task.id }, body: { expectedVersion: task.version, state: category, ...(reason ? { reason } : {}) } })
+        : api.post('/tasks/{task}/move', { path: { task: task.id }, body: { expectedVersion: task.version, columnId, ...(beforeId ? { beforeId } : {}), ...(reason ? { reason } : {}) } }),
     onMutate: async ({ task, columnId, category, beforeId }) => {
       const prefix = qk.tasks.projectLists(projectId);
       await queryClient.cancelQueries({ queryKey: prefix });
@@ -300,10 +304,14 @@ export function useMoveTask(projectId: string) {
       for (const [key, data] of queryClient.getQueriesData<InfiniteData<TaskPage>>({ queryKey: prefix })) {
         if (!data || !('pages' in data)) continue;
         const filters = (key[3] ?? {}) as TaskFilters;
-        if (filters.columnId === undefined) continue; // unfiltered lists are patched in place below
+        // Board lanes: a workflow column of the ordinary board, or a state of the bug board (contract 0.22.0).
+        const bugLane = filters.board === 'bugs' && filters.state !== undefined;
+        const columnLane = !bugLane && filters.columnId !== undefined;
+        if (!bugLane && !columnLane) continue; // other lists are patched in place below
         const pages = data.pages.map((p) => ({ ...p, items: p.items.filter((t) => t.id !== task.id) }));
         const [head, ...rest] = pages;
-        if (filters.columnId === columnId && head) {
+        const destination = task.board === 'bugs' ? bugLane && filters.state === category : columnLane && filters.columnId === columnId;
+        if (destination && head) {
           const items = [...head.items];
           const at = beforeId ? items.findIndex((t) => t.id === beforeId) : -1;
           items.splice(at === -1 ? items.length : at, 0, moved);
@@ -325,6 +333,7 @@ export function useMoveTask(projectId: string) {
       void queryClient.invalidateQueries({ queryKey: qk.tasks.history(task.id) });
       void queryClient.invalidateQueries({ queryKey: qk.projects.progress(projectId) });
       void queryClient.invalidateQueries({ queryKey: qk.dashboard() });
+      void queryClient.invalidateQueries({ queryKey: qk.reviews() });
     },
   });
 }

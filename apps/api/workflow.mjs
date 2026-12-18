@@ -59,7 +59,7 @@ export function configureFlow(db, p, body) {
   ).run(Date.now(), p.id);
   return readFlow(db, p.id);
 }
-export function moveTask(db, t, body, op, review, manage, now) {
+export function moveTask(db, t, body, op, review, manage, now, bugStates) {
   const column =
     op === "move"
       ? db
@@ -74,7 +74,16 @@ export function moveTask(db, t, body, op, review, manage, now) {
           .get(t.project_id, body.state);
   if (!column) fail(404, "NOT_FOUND");
   const next = column.category;
-  if (column.id !== t.status_id) {
+  if (column.id !== t.status_id && bugStates) {
+    if (next !== t.state && !bugStates.includes(next))
+      fail(409, "INVALID_TRANSITION");
+    if (
+      next === "active" &&
+      ["review", "done"].includes(t.state) &&
+      !body.reason?.trim()
+    )
+      fail(400, "REASON_REQUIRED");
+  } else if (column.id !== t.status_id) {
     if (
       !db
         .prepare(
@@ -139,6 +148,15 @@ export function moveTask(db, t, body, op, review, manage, now) {
     "UPDATE task_positions SET rank=?,status_id=? WHERE task_id=?",
   ).run(Math.floor((low + high) / 2), column.id, t.id);
   db.prepare(
-    "UPDATE tasks SET version=version+1,updated_at=?,state=? WHERE id=?",
-  ).run(now, next, t.id);
+    "UPDATE tasks SET version=version+1,updated_at=?,state=?,auto_close_at=? WHERE id=?",
+  ).run(
+    now,
+    next,
+    bugStates && next === "review"
+      ? t.state === "review"
+        ? t.auto_close_at
+        : now + 86400000
+      : null,
+    t.id,
+  );
 }

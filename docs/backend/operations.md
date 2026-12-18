@@ -1,5 +1,11 @@
 # Linux operator guide
 
+## Bug workflow rollout (contract 0.22.1)
+
+Before applying migration 019, review existing bug comments with the owner. The submitting reporter with current membership can read the entire task discussion after this upgrade. Confirm older discussions are appropriate to share. Keep the pre-upgrade snapshot. The migration preserves event IDs and rebuilds task_events, so allow disk space for the copy and indexes.
+
+The API job loop checks SQLite for overdue resolved bugs on startup and approximately every ten seconds in batches of 100. New resolutions set an absolute deadline 24 hours later. Reopening or closing clears the deadline. Archived projects and tasks are skipped. Inspect audit action autoCloseBug and task history for automated transitions. Restore the pre-upgrade snapshot with its matching application version if rollback is necessary.
+
 For pm.brandmatrix.net on the VPS shared with Whatix, use the [Hostinger deployment runbook](hostinger.md).
 
 Use one API instance, local SSD storage, Node 26.13.x and a reverse proxy. Keep database, uploads and backup directories private to the service account. SQLite foreign keys, WAL, FULL synchronous mode, a 250 ms busy timeout and checksum-verified migrations apply per connection. Ordinary API startup verifies migration state. Startup refuses an older or unknown schema. Scale reads only after profiling. Multiple writer hosts require a different database architecture.

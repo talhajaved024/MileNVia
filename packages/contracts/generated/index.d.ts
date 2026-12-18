@@ -1441,6 +1441,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bugs/projects/{project}/reports/{report}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Shared task discussion for the submitting reporter only. Requires current project membership. Replies must belong to the same report. */
+        get: operations["bugComments"];
+        put?: never;
+        /** @description Shared task discussion for the submitting reporter only. Requires current project membership. Replies must belong to the same report. */
+        post: operations["commentOnBug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bugs/projects/{project}/reports/{report}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Return your own resolved or closed report to In Progress. The reason is shared as a comment. No other status changes are permitted. */
+        post: operations["reopenBug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1550,6 +1585,11 @@ export interface components {
             allowedStates: ("backlog" | "todo" | "active" | "review" | "done" | "cancelled")[];
             canSetDates: boolean;
             canSetReviewRequired: boolean;
+            assigneeName?: string | null;
+            /** @description UTC milliseconds. Only set for a resolved bug pending automatic closure. */
+            autoCloseAt?: number | null;
+            /** @enum {string} */
+            board?: "tasks" | "bugs";
         };
         Member: {
             /** Format: uuid */
@@ -1569,6 +1609,7 @@ export interface components {
             body: string;
             /** Format: uuid */
             parentId: string | null;
+            authorName?: string;
         };
         Report: {
             total: number;
@@ -1700,7 +1741,7 @@ export interface components {
             state: "backlog" | "todo" | "active" | "review" | "done" | "cancelled";
             occurredAt: number;
             /** Format: uuid */
-            actorId: string;
+            actorId: string | null;
         };
         EventPage: {
             items: components["schemas"]["Event"][];
@@ -2063,6 +2104,13 @@ export interface components {
             state: "backlog" | "todo" | "active" | "review" | "done" | "cancelled";
             createdAt: number;
             hasAttachment: boolean;
+            assigneeName?: string | null;
+            /** @description UTC milliseconds. Only set for a resolved bug pending automatic closure. */
+            autoCloseAt?: number | null;
+            version?: number;
+            commentCount?: number;
+            /** @description The original submitter may reopen this report with a reason. */
+            canReopen?: boolean;
         };
         BugProjectPage: {
             items: components["schemas"]["BugProject"][];
@@ -2191,6 +2239,16 @@ export interface components {
             /** @description ISO weekday codes, Monday (1) through Sunday (7). */
             weekdays?: {
                 code: string;
+                label: string;
+            }[];
+            bugStates?: {
+                /** @enum {string} */
+                code: "backlog" | "todo" | "active" | "review" | "done";
+                label: string;
+            }[];
+            boards?: {
+                /** @enum {string} */
+                code: "tasks" | "bugs";
                 label: string;
             }[];
         };
@@ -2760,6 +2818,8 @@ export interface operations {
                 assigneeId?: string;
                 q?: string;
                 sort?: "number" | "updated" | "due" | "rank";
+                /** @description Omit for the combined task list. Bugs use review for Resolved and done for Closed. Filter by state and sort by rank. */
+                board?: "tasks" | "bugs";
             };
             header?: {
                 /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
@@ -6559,6 +6619,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lookups"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bugComments: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                project: string;
+                report: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comments"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    commentOnBug: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key"?: string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                project: string;
+                report: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    /** Format: uuid */
+                    parentId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reopenBug: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path: {
+                project: string;
+                report: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugReport"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */

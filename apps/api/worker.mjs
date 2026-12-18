@@ -37,7 +37,9 @@ parentPort.on("message", ({ id, operation, args, sent }) => {
       "knownObject",
     ].includes(operation)
       ? housekeeping(db, operation, args)
-      : ["resetJobs", "claimJob", "finishJob"].includes(operation)
+      : ["resetJobs", "claimJob", "finishJob", "closeDueBugs"].includes(
+            operation,
+          )
         ? jobStep(db, operation, args)
         : execute(operation, args);
     parentPort.postMessage({

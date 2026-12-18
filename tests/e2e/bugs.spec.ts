@@ -12,6 +12,12 @@ import { choose, picker } from './pickers';
  *    duplicate submission instead of filing it twice;
  *  - two reporters see only their own reports; the manager triages the bug in the backlog and downloads the evidence;
  *  - removal from the project takes the project away at once, also from an open draft.
+ * Contract 0.22.x (docs/backend/claude-bug-workflow.md):
+ *  - a new report is assigned to its reporter by name; the project board has a Bugs view with the bug statuses, moved
+ *    by menu, keyboard and pointer, with a reason to reopen and never a Cancelled destination;
+ *  - the team and the reporter share one discussion (paged, nested replies, the reporter told nothing is private),
+ *    other reporters are refused; the reporter sees reassignment after a refresh and can reopen a resolved or closed
+ *    bug with a reason, their only status action.
  * Reporters are throwaway accounts: the seeded roles are never signed in again (one live session per account).
  */
 test.describe.configure({ mode: 'serial' });
@@ -90,6 +96,16 @@ async function signInAs(browser: Browser, address: string, next = ''): Promise<P
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   return page;
+}
+
+/** No page-level horizontal overflow at the narrowest and a tablet width (the board scrolls inside its own region). */
+async function expectNoOverflow(page: Page) {
+  const size = page.viewportSize();
+  for (const width of [320, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `overflow at ${width}px`).toBeLessThanOrEqual(0);
+  }
+  if (size) await page.setViewportSize(size);
 }
 
 async function expectAxeClean(page: Page) {
@@ -210,6 +226,9 @@ test('the reporter files a report with a screenshot; malformed and oversized fil
   await fileInput.setInputFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
   await expect(page.getByText(/cannot be attached/)).toBeVisible();
 
+  // 0.22.0: the server assigns the submitter; the form says so and offers no assignee or status field.
+  await expect(page.getByText(`Assignee: ${rae.name}.`)).toBeVisible();
+  await expect(page.locator('form').getByRole('combobox')).toHaveCount(0);
   await page.getByLabel('Feature or screen').fill('Checkout');
   await page.getByLabel('Title').fill(firstReport.title);
   await page.getByLabel('Steps to reproduce').fill('1. Add any item\n2. Open the cart');
@@ -228,6 +247,7 @@ test('the reporter files a report with a screenshot; malformed and oversized fil
   const row = page.getByRole('list', { name: 'Your reports' }).getByRole('listitem').filter({ hasText: firstReport.title });
   await expect(row.getByText('Evidence attached')).toBeVisible();
   await expect(row.getByText('Backlog')).toBeVisible();
+  await expect(row.getByText(`Assigned to ${rae.name}`)).toBeVisible();
   await expectAxeClean(page);
   await page.screenshot({ path: 'test-results/screenshots/bugs-submitted.png', fullPage: true });
   await page.context().close();
@@ -298,11 +318,293 @@ test('the manager triages the bug in the backlog and downloads the screenshot', 
   await page.context().close();
 });
 
+// ---- Contract 0.22.x: bug board, shared discussion, reopening ------------------------------------------------------
+const second = { id: '', number: 0, title: `Search ignores filters ${run}` };
+let bugId = '';
+let developer = { id: '', name: '' };
+const lane = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
+const BUG_LANES = ['Backlog', 'To Do', 'In Progress', 'Resolved', 'Closed'];
+
+test('the project board separates Tasks and Bugs; a bug moves by menu, keyboard and pointer, never to Cancelled', async ({ browser }) => {
+  const manager = await apiAs('manager');
+  const catalog = (await manager.call('GET', '/lookups')).json;
+  expect(catalog.boards.map((b: { label: string }) => b.label)).toEqual(['Tasks', 'Bugs']);
+  expect(catalog.bugStates.map((b: { label: string }) => b.label)).toEqual(BUG_LANES);
+  const plain = await manager.call('POST', `/projects/${shop.id}/tasks`, { title: `Plain task ${run}` });
+  expect(plain.status, 'an ordinary task').toBe(200);
+  const bugs = (await manager.call('GET', `/projects/${shop.id}/tasks?board=bugs&state=backlog&sort=rank`)).json.items as Array<{ id: string; number: number; title: string; board: string; assigneeName: string; allowedStates: string[] }>;
+  const first = bugs.find((t) => t.title === firstReport.title);
+  const other = bugs.find((t) => t.title === second.title);
+  expect(first).toMatchObject({ board: 'bugs', assigneeName: rae.name });
+  expect(first?.allowedStates).not.toContain('cancelled');
+  bugId = first?.id ?? '';
+  Object.assign(second, { id: other?.id ?? '', number: other?.number ?? 0 });
+  expect(((await manager.call('GET', `/projects/${shop.id}/tasks?board=tasks`)).json.items as Array<{ title: string }>).map((t) => t.title)).toEqual([`Plain task ${run}`]);
+  await manager.ctx.dispose();
+
+  const page = await (await browser.newContext({ storageState: stateFile('manager') })).newPage();
+  await page.goto(`/projects/${shop.id}/board`);
+  const switcher = page.getByRole('group', { name: 'Board' });
+  await expect(switcher.getByRole('button')).toHaveText(['Tasks', 'Bugs']);
+  await expect(page.getByText(`Plain task ${run}`)).toBeVisible();
+  await expect(page.getByText(firstReport.title)).toHaveCount(0);
+  await switcher.getByRole('button', { name: 'Bugs' }).click();
+  await expect(page).toHaveURL(/board=bugs/);
+  for (const name of BUG_LANES) await expect(lane(page, name)).toBeVisible();
+  await expect(page.getByText(`Plain task ${run}`)).toHaveCount(0);
+  const ref = `${shop.key}-${firstReport.number}`;
+  const card = (name: string, title = firstReport.title) => lane(page, name).getByRole('listitem').filter({ hasText: title });
+  // The reporter is the assignee, by the server's name.
+  await expect(card('Backlog')).toContainText(rae.name);
+  await expectAxeClean(page);
+  await page.screenshot({ path: 'test-results/screenshots/bugs-board.png', fullPage: true });
+
+  // Menu: only the server's allowed destinations, in the bug vocabulary.
+  const moves: Array<{ url: string; body: any }> = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/tasks\/[^/]+\/(move|transition)$/.test(r.url())) moves.push({ url: new URL(r.url()).pathname, body: r.postDataJSON() });
+  });
+  const via = async (from: string, to: string) => {
+    await card(from).getByRole('button', { name: `Move ${ref} to column` }).click();
+    const items = page.getByRole('menu').getByRole('menuitem');
+    await expect(items.filter({ hasText: 'Cancelled' })).toHaveCount(0);
+    await items.filter({ hasText: new RegExp(`^\\s*${to}\\s*$`) }).click();
+  };
+  await via('Backlog', 'To Do');
+  await expect(card('To Do')).toBeVisible();
+  expect(moves.at(-1)).toMatchObject({ url: `/api/v1/tasks/${bugId}/transition`, body: { state: 'todo' } });
+
+  // Keyboard: Space picks up, the arrow keys offer only allowed lanes, Space drops.
+  const grip = card('To Do').getByRole('button', { name: `Move ${ref}`, exact: true });
+  await grip.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowLeft'); // Backlog is not an allowed destination from To Do: the card stays put
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  await expect(card('In Progress')).toBeVisible();
+
+  // Pointer: drag the other report's card onto To Do.
+  const otherGrip = card('Backlog', second.title).getByRole('button', { name: `Move ${shop.key}-${second.number}`, exact: true });
+  const from = await otherGrip.boundingBox();
+  const to = await lane(page, 'To Do').boundingBox();
+  if (!from || !to) throw new Error('board geometry');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(card('To Do', second.title)).toBeVisible();
+
+  // Resolve: the 24-hour closure time is shown.
+  await via('In Progress', 'Resolved');
+  await expect(card('Resolved')).toContainText('Closes automatically');
+  await page.screenshot({ path: 'test-results/screenshots/bugs-board-resolved.png', fullPage: true });
+  await expectNoOverflow(page);
+  // Back to In Progress needs a reason first.
+  const before = moves.length;
+  await via('Resolved', 'In Progress');
+  const dialog = page.getByRole('alertdialog', { name: 'Reopen bug' }).or(page.getByRole('dialog', { name: 'Reopen bug' }));
+  await expect(dialog).toBeVisible();
+  expect(moves).toHaveLength(before);
+  await dialog.getByRole('textbox').fill('The total is still zero with a coupon');
+  await dialog.getByRole('button', { name: 'Move bug' }).click();
+  await expect(card('In Progress')).toBeVisible();
+  await expect(card('In Progress')).not.toContainText('Closes automatically');
+  expect(moves.at(-1)?.body).toMatchObject({ state: 'active', reason: 'The total is still zero with a coupon' });
+  await via('In Progress', 'Resolved');
+  await expect(card('Resolved')).toContainText('Closes automatically');
+  // The Tasks board is unchanged and reachable by URL.
+  await page.goto(`/projects/${shop.id}/board?board=tasks`);
+  await expect(page.getByText(`Plain task ${run}`)).toBeVisible();
+  await expect(page.getByText(firstReport.title)).toHaveCount(0);
+  await page.context().close();
+});
+
+test('the team is told the reporter reads the discussion; task views name the assignee and the closure time', async ({ browser }) => {
+  const page = await (await browser.newContext({ storageState: stateFile('manager') })).newPage();
+  await page.goto(`/tasks/${bugId}`);
+  await expect(page.getByRole('heading', { name: firstReport.title })).toBeVisible();
+  await expect(page.getByText(/Closes automatically on/)).toBeVisible();
+  const note = page.getByRole('note').filter({ hasText: 'Shared with the reporter.' });
+  await expect(note).toContainText(`${rae.name} filed this bug and can read this whole discussion, including earlier comments`);
+  await page.getByLabel('Add a comment').fill('Which browser and version?');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(page.getByText('Which browser and version?')).toBeVisible();
+  await expectAxeClean(page);
+  await page.screenshot({ path: 'test-results/screenshots/bugs-task-discussion.png', fullPage: true });
+  // The list names the reporter as assignee although reporters are not in the assignee choices.
+  await page.goto(`/projects/${shop.id}/list`);
+  await expect(page.getByRole('row').filter({ hasText: firstReport.title }).first()).toContainText(rae.name);
+  await page.context().close();
+});
+
+test('the reporter reads and answers the shared discussion: names, pages, nested replies; other reporters are refused', async ({ browser }) => {
+  // Setup through the API first (signing in again later replaces this session).
+  const me = await login(rae.email);
+  const base = `/bugs/projects/${shop.id}/reports/${firstReport.id}/comments`;
+  const thread = (await me.call('GET', base)).json.items as Array<{ id: string; body: string; authorName: string; parentId: string | null }>;
+  const question = thread.find((c) => c.body === 'Which browser and version?');
+  expect(question?.authorName).toBeTruthy();
+  for (let i = 1; i <= 25; i++) {
+    const res = await me.ctx.fetch(`/api/v1${base}`, { method: 'POST', headers: { 'X-CSRF-Token': me.csrf, 'Idempotency-Key': crypto.randomUUID() }, data: { body: `Detail ${i} ${run}` } });
+    expect(res.status(), `comment ${i}`).toBe(200);
+  }
+  const key = crypto.randomUUID();
+  const send = (body: string) => me.ctx.fetch(`/api/v1${base}`, { method: 'POST', headers: { 'X-CSRF-Token': me.csrf, 'Idempotency-Key': key }, data: { body } });
+  const a = await (await send(`Once only ${run}`)).json();
+  expect((await (await send(`Once only ${run}`)).json()).id).toBe(a.id);
+  expect((await send('Different text')).status()).toBe(409);
+  const firstPage = (await me.call('GET', `${base}?limit=25`)).json;
+  expect([firstPage.items.length, firstPage.hasMore]).toEqual([25, true]);
+  const count = ((await me.call('GET', `/bugs/projects/${shop.id}/reports`)).json.items as Array<{ id: string; commentCount: number }>).find((r) => r.id === firstReport.id)?.commentCount;
+  expect(count).toBe(thread.length + 26);
+  // Reporter routes expose nothing else: no task, no internal comments route, no status change.
+  expect((await me.call('GET', `/tasks/${bugId}`)).status).toBeGreaterThanOrEqual(403);
+  expect((await me.call('POST', `/tasks/${bugId}/transition`, { expectedVersion: 1, state: 'done' })).status).toBeGreaterThanOrEqual(403);
+  await me.ctx.dispose();
+  // Another reporter cannot read or write this thread, in a project they are not in or one they share.
+  const other = await login(otto.email);
+  expect((await other.call('GET', base)).status).toBe(404);
+  expect((await other.call('POST', base, { body: 'intruder' })).status).toBe(404);
+  const raeInApp = await login(rae.email);
+  const appReport = ((await raeInApp.call('GET', `/bugs/projects/${app.id}/reports`)).json.items as Array<{ id: string }>)[0];
+  await raeInApp.ctx.dispose();
+  const again = await login(otto.email);
+  expect((await again.call('GET', `/bugs/projects/${app.id}/reports/${appReport?.id}/comments`)).status).toBe(404);
+  expect((await again.call('POST', `/bugs/projects/${app.id}/reports/${appReport?.id}/reopen`, { expectedVersion: 1, reason: 'x' })).status).toBe(404);
+  await again.ctx.dispose();
+  await other.ctx.dispose();
+
+  const page = await signInAs(browser, rae.email, `/bugs/${shop.id}`);
+  const row = page.getByRole('list', { name: 'Your reports' }).getByRole('listitem').filter({ hasText: firstReport.title });
+  await expect(row.getByText('Resolved')).toBeVisible();
+  await expect(row.getByText('Closes automatically')).toBeVisible();
+  await expect(row.getByText(`Assigned to ${rae.name}`)).toBeVisible();
+  await row.getByRole('link', { name: /Open discussion/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/bugs/${shop.id}/reports/${firstReport.id}$`));
+  await expect(page.getByRole('heading', { level: 1, name: firstReport.title })).toBeVisible();
+  await expect(page.getByText(/Shared with the project team/)).toBeVisible();
+  const comments = page.getByRole('list', { name: 'Comments' });
+  await expect(comments.getByText('Which browser and version?')).toBeVisible();
+  await expect(comments.getByText(question?.authorName ?? '-').first()).toBeVisible();
+  await expect(comments.getByText(`Once only ${run}`)).toHaveCount(0); // on the second page
+  await page.getByRole('button', { name: 'Load more comments' }).click();
+  await expect(comments.getByText(`Once only ${run}`)).toHaveCount(1);
+  // Reply to the team's question: nested under it.
+  const posts: Array<{ key: string; body: any }> = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/comments')) posts.push({ key: r.headers()['idempotency-key'] ?? '', body: r.postDataJSON() });
+  });
+  await page.getByRole('button', { name: `Reply to ${question?.authorName}` }).first().click();
+  await page.getByRole('textbox', { name: `Reply to ${question?.authorName}` }).fill('Firefox 140 on Windows');
+  await page.getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(page.getByRole('list', { name: `Replies to ${question?.authorName}` }).getByText('Firefox 140 on Windows')).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.body).toEqual({ body: 'Firefox 140 on Windows', parentId: question?.id });
+  expect(posts[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
+  await page.getByRole('textbox', { name: 'Add a comment' }).fill('It also happens in a private window.');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(comments.getByText('It also happens in a private window.')).toBeVisible();
+  // The only actions are comment, reply, refresh and the server-authorized Reopen: nothing assigns, closes or resolves.
+  const main = page.getByRole('main');
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+  await expect(main.getByRole('button', { name: /assign|close|resolve|status|delete|edit/i })).toHaveCount(0);
+  await expect(main.getByRole('link')).toHaveText(['Your reports']);
+  await expectAxeClean(page);
+  await page.screenshot({ path: 'test-results/screenshots/bugs-report-discussion.png', fullPage: true });
+  await expectNoOverflow(page);
+  await page.context().close();
+});
+
+test('the reporter sees a reassignment after a refresh and reopens a resolved, then a manually closed bug', async ({ browser }) => {
+  const page = await signInAs(browser, rae.email, `/bugs/${shop.id}/reports/${firstReport.id}`);
+  await expect(page.getByText(rae.name, { exact: true }).first()).toBeVisible();
+  const status = page.getByRole('definition').first();
+  await expect(status).toContainText('Resolved');
+  await expect(status).toContainText('Closes automatically');
+  let task: any;
+
+  // Reopen from Resolved: a reason is required and lands in the discussion.
+  await page.getByRole('button', { name: 'Reopen bug' }).click();
+  const dialog = page.getByRole('dialog', { name: `Reopen ${shop.key}-${firstReport.number}` });
+  await expect(dialog.getByText(/posted to the discussion/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Reopen bug' }).click();
+  await expect(dialog.getByText('Describe what still fails.')).toBeVisible();
+  await expectAxeClean(page);
+  await page.screenshot({ path: 'test-results/screenshots/bugs-reopen-dialog.png' });
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/reopen'));
+  await dialog.getByLabel('What still fails?').fill('The coupon total is still zero in build 2');
+  await dialog.getByRole('button', { name: 'Reopen bug' }).click();
+  expect(Object.keys((await sent).postDataJSON()).sort()).toEqual(['expectedVersion', 'reason']);
+  await expect(dialog).toHaveCount(0);
+  await expect(status).toContainText('In Progress');
+  await expect(status).not.toContainText('Closes automatically');
+  await expect(page.getByRole('button', { name: 'Reopen bug' })).toHaveCount(0);
+  await expect(page.getByRole('definition').nth(1)).toHaveText(rae.name); // the assignee is kept
+  await page.getByRole('button', { name: 'Load more comments' }).click();
+  await expect(page.getByRole('list', { name: 'Comments' }).getByText('The coupon total is still zero in build 2')).toBeVisible();
+
+  // A planner hands the bug to a developer while the reporter's page is open (the API refuses a reassignment
+  // while a bug is Resolved: 409 TASK_IN_REVIEW, so this follows the reopening).
+  const junior = await apiAs('junior');
+  developer = (({ id, name }) => ({ id, name }))((await junior.call('GET', '/auth/me')).json);
+  await junior.ctx.dispose();
+  await membership(shop.id, developer.id, 'add', 'manager');
+  const manager = await apiAs('manager');
+  task = (await manager.call('GET', `/tasks/${bugId}`)).json;
+  const planned = await manager.call('PATCH', `/tasks/${bugId}/plan`, { expectedVersion: task.version, assigneeId: developer.id });
+  expect([planned.status, planned.json?.error?.code ?? planned.json?.assigneeName]).toEqual([200, developer.name]);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('definition').nth(1)).toHaveText(developer.name);
+
+  // The team resolves and closes it by hand; the reporter's open form meets the change as a conflict.
+  const step = async (state: string) => {
+    task = (await manager.call('GET', `/tasks/${bugId}`)).json;
+    const res = await manager.call('POST', `/tasks/${bugId}/transition`, { expectedVersion: task.version, state });
+    expect(res.status, `team moves to ${state}`).toBe(200);
+    return res.json;
+  };
+  expect((await step('review')).autoCloseAt).toBeGreaterThan(Date.now());
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(status).toContainText('Resolved');
+  await page.getByRole('button', { name: 'Reopen bug' }).click();
+  await dialog.getByLabel('What still fails?').fill('Still wrong after the second fix');
+  const closed = await step('done');
+  expect([closed.state, closed.autoCloseAt ?? null]).toEqual(['done', null]);
+  await dialog.getByRole('button', { name: 'Reopen bug' }).click();
+  await expect(dialog.getByText(/changed while the form was open/)).toBeVisible();
+  await expect(dialog.getByLabel('What still fails?')).toHaveValue('Still wrong after the second fix');
+  await expect(dialog.getByText('Closed')).toBeVisible();
+  // A closed bug can still be reopened: the same reason goes out with the new version.
+  await dialog.getByRole('button', { name: 'Reopen bug' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(status).toContainText('In Progress');
+  await expect(page.getByRole('definition').nth(1)).toHaveText(developer.name); // reopening keeps the assignee
+  await page.context().close();
+
+  // Team side: the history attributes the reopening to the reporter and the bug is back on the board in In Progress.
+  task = (await manager.call('GET', `/tasks/${bugId}`)).json;
+  expect(task).toMatchObject({ state: 'active', board: 'bugs', assigneeId: developer.id, assigneeName: developer.name });
+  await manager.ctx.dispose();
+  const staff = await (await browser.newContext({ storageState: stateFile('manager') })).newPage();
+  await staff.goto(`/projects/${shop.id}/board?board=bugs`);
+  await expect(lane(staff, 'In Progress').getByRole('listitem').filter({ hasText: firstReport.title })).toContainText(developer.name);
+  await staff.context().close();
+});
+
 test('removal takes the project away at once, also from an open draft', async ({ browser }) => {
   const page = await signInAs(browser, rae.email, `/bugs/${shop.id}/new`);
   await page.getByLabel('Feature or screen').fill('Cart');
   await page.getByLabel('Title').fill('Draft after removal');
   await page.getByLabel('Actual result').fill('Something');
+  // 0.22.0: a reporter who still holds an open report cannot be removed; the team reassigns the work first.
+  const manager = await apiAs('manager');
+  const project = (await manager.call('GET', `/projects/${shop.id}`)).json;
+  const refused = await manager.call('POST', `/projects/${shop.id}/members/${rae.id}/remove`, { expectedVersion: project.version });
+  expect([refused.status, refused.json?.error?.code]).toEqual([409, 'MEMBER_IN_USE']);
+  const held = (await manager.call('GET', `/projects/${shop.id}/tasks?assigneeId=${rae.id}&limit=100`)).json.items as Array<{ id: string; version: number }>;
+  expect(held.length).toBeGreaterThan(0);
+  for (const t of held) expect((await manager.call('PATCH', `/tasks/${t.id}/plan`, { expectedVersion: t.version, assigneeId: developer.id })).status).toBe(200);
+  await manager.ctx.dispose();
   await membership(shop.id, rae.id, 'remove', 'manager');
   await page.getByRole('button', { name: 'Submit report' }).click();
   await expect(page.getByText('This project is no longer available')).toBeVisible();

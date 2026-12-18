@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useCatalog } from '@/api/lookups';
+import { type Catalog, stateGroup, useCatalog } from '@/api/lookups';
 import { useState } from 'react';
 import type { Task, TaskState } from '@/api/contract';
 import { useTransitionTask } from '@/api/queries';
@@ -16,6 +16,18 @@ export function needsReason(from: TaskState, to: TaskState): boolean {
   return ((from === 'done' || from === 'cancelled') && to !== from) || (from === 'review' && to === 'active');
 }
 
+/**
+ * Destinations the server allows for this task (`Task.allowedStates`), in its board's catalog order. On the bug board
+ * only states the bug vocabulary lists are offered, so cancellation never appears there.
+ */
+export function destinations(catalog: Catalog, task: Pick<Task, 'allowedStates' | 'state' | 'board'>): TaskState[] {
+  const group = stateGroup(task.board);
+  const allowed = task.allowedStates.filter((s) => s !== task.state && (task.board !== 'bugs' || catalog.has(group, s)));
+  return catalog.sorted(group, allowed);
+}
+
+const noun = (task: Pick<Task, 'board'>) => (task.board === 'bugs' ? 'bug' : 'task');
+
 export function useTaskTransition(projectId?: string) {
   const transition = useTransitionTask(projectId);
   const catalog = useCatalog();
@@ -25,10 +37,10 @@ export function useTaskTransition(projectId?: string) {
   const run = (task: Task, to: TaskState, why?: string) =>
     transition.mutateAsync({ task, state: to, reason: why }).then(
       (updated) => {
-        announce(`Task #${updated.number} moved to ${catalog.label('taskStates', updated.state)}`);
+        announce(`#${updated.number} moved to ${catalog.label(stateGroup(updated.board), updated.state)}`);
       },
       (error) => {
-        toast.fromError(error, `Could not move task #${task.number}`);
+        toast.fromError(error, `Could not move ${noun(task)} #${task.number}`);
         throw error;
       },
     );
@@ -48,9 +60,9 @@ export function useTaskTransition(projectId?: string) {
       open
       onOpenChange={(open) => !open && setPending(null)}
       tone="primary"
-      title={pending.task.state === 'review' ? 'Request changes' : 'Reopen task'}
-      description={`Move #${pending.task.number} to ${catalog.label('taskStates', pending.to)}. Add a short reason for the history.`}
-      confirmLabel={pending.task.state === 'review' ? 'Request changes' : 'Reopen'}
+      title={pending.task.board === 'bugs' ? 'Reopen bug' : pending.task.state === 'review' ? 'Request changes' : 'Reopen task'}
+      description={`Move #${pending.task.number} to ${catalog.label(stateGroup(pending.task.board), pending.to)}. Add a short reason for the history.`}
+      confirmLabel={pending.task.board !== 'bugs' && pending.task.state === 'review' ? 'Request changes' : 'Reopen'}
       onConfirm={async () => {
         const why = reason.trim();
         if (!why) {
@@ -75,16 +87,17 @@ export function TaskStateMenu({ task, projectId, size = 'md' }: { task: Task; pr
   // Server-evaluated: workflow transitions + the user's role/assignment (Task.allowedStates).
   const catalog = useCatalog();
   // Server order from the catalog; the choices themselves are the task's own `allowedStates`.
-  const allowed = catalog.sorted('taskStates', task.allowedStates.filter((s) => s !== task.state));
-  if (!task.canTransition || allowed.length === 0) return <StatusChip state={task.state} />;
+  const group = stateGroup(task.board);
+  const allowed = destinations(catalog, task);
+  if (!task.canTransition || allowed.length === 0) return <StatusChip state={task.state} board={task.board} />;
   return (
     <>
       <Menu>
         <MenuTrigger
           className={cn('inline-flex items-center gap-1 rounded-full transition-base hover:brightness-95', size === 'sm' && 'touch-target')}
-          aria-label={`Status: ${catalog.label('taskStates', task.state)}. Change status`}
+          aria-label={`Status: ${catalog.label(group, task.state)}. Change status`}
         >
-          <StatusChip state={task.state} />
+          <StatusChip state={task.state} board={task.board} />
           <ChevronDown className="size-3.5 text-muted" aria-hidden="true" />
         </MenuTrigger>
         <MenuContent align="start">
@@ -93,7 +106,7 @@ export function TaskStateMenu({ task, projectId, size = 'md' }: { task: Task; pr
             const Icon = stateLook(s).icon;
             return (
               <MenuItem key={s} onSelect={() => request(task, s)}>
-                <Icon aria-hidden="true" /> {catalog.label('taskStates', s)}
+                <Icon aria-hidden="true" /> {catalog.label(group, s)}
               </MenuItem>
             );
           })}

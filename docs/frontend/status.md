@@ -1,8 +1,77 @@
 # Frontend status and evidence
 
-Owner: Claude Code · Updated 2026-12-18 · Contract `@pm/contracts` **0.21.1** (see `handoff-requests.md` for hashes) ·
+Owner: Claude Code · Updated 2026-12-18 · Contract `@pm/contracts` **0.22.1** (see `handoff-requests.md` for hashes) ·
 production at `https://pm.brandmatrix.net` since 2026-12-11 (`docs/backend/hostinger.md`). Status values: **PASS / FAIL / BLOCKED / NOT RUN**, with **PARTIAL** for a module whose integrated part
 passes while the rest is not built yet.
+
+**2026-12-18, contract 0.22.1: bug board, assignment display, shared discussion, reporter reopen (slice FE-BUGFLOW).**
+Built from `docs/backend/claude-bug-workflow.md` on `main`, uncommitted and undeployed, on top of Codex's uncommitted
+0.22.1 API (migration 019). Frontend files only (`apps/web`, `tests/e2e`, `docs/frontend`).
+
+- **Project board:** a Tasks/Bugs switch from the `boards` catalog, kept in `?board=`. Tasks keeps the project
+  workflow and now asks for `board=tasks`. Bugs has one lane per `bugStates` entry (Backlog, To Do, In Progress,
+  Resolved, Closed), each paged on `board=bugs&state=`. Only `Task.allowedStates` are offered by the menu, the
+  keyboard and the pointer; Cancelled is never offered. Returning to In Progress from Resolved or Closed asks for a
+  reason. A status change is a `/transition`; ordering is a `/move`.
+- **Assignment and closure:** the server's `assigneeName` is shown on the board card, task list, task detail and the
+  reporter's pages; the automatic closure time is shown in the profile time zone wherever `autoCloseAt` is set.
+  History shows `autoCloseBug` and `assignBugReporter` as "System".
+- **Shared discussion:** the reporter's new report page (`/bugs/:projectId/reports/:reportId`) has the paged thread
+  with names and nested replies, a composer, Reply and Refresh. On the team side the Discussion tab of a reported bug
+  says the reporter can read the whole thread, including earlier comments.
+- **Reopen bug (0.22.1):** shown to the reporter only with `canReopen`; one request with the reason; conflicts keep
+  the reason and reload the report.
+- **Sign-in:** the hint under the six two-factor boxes is removed, as requested in the handoff.
+
+| Gate | Command | Result | Status |
+|---|---|---|---|
+| Strict typecheck (app, configs, E2E) | `npm run typecheck` | 0 errors | PASS |
+| Lint, zero warnings | `npm run lint` | 0 problems | PASS |
+| Unit / component | `npm test` | 25 files, **242 tests passed** (new `board.test.tsx` 6; `bugs.test.tsx` +6; `LoginPage.test.tsx` asserts the hint is absent) | PASS |
+| Production build + initial JS | `npm run build`, `npm run bundle:report` | **192.1 KB** / 250 KB | PASS |
+| Native picker audit | `node scripts/audit-web-controls.mjs --check` (repo root) | 0 blocking sites, exit 0 | PASS |
+| Browser E2E, canonical (fresh database, production preview, real 0.22.1 API, Gmail variables unset, 1 retry) | `npm run test:browser` (repo root) | Final build, run twice. Run A: **106 passed, 1 failed** (9.3 min): `features.spec.ts` "an invited CEO signs in…" got no recovery codes after Verify in the Settings two-factor set-up, on the first attempt and on the retry. Run B, same build: **107 passed, 0 failed, 0 flaky** (8.6 min), including `bugs` 12/12. See the note below | PASS on run B; one intermittent failure outside this slice on run A |
+| Scheduled closure after 24 hours, in a browser | — | The browser suite cannot advance the server clock and the UI side must not touch SQLite. Covered by Codex's Fastify tests and by component tests of the rendering (`autoCloseAt`, `autoCloseBug`); `handoff-requests.md` HR-0019 item 5 | NOT RUN |
+| Manual screen reader, 200 % zoom, touch drag on a real device for the bug board | — | — | NOT RUN |
+
+What the browser run verifies against the real API (`tests/e2e/bugs.spec.ts`, 12 tests, reporters are throwaway
+accounts):
+- `GET /lookups` returns `boards` Tasks, Bugs and `bugStates` Backlog, To Do, In Progress, Resolved, Closed; the board
+  shows exactly those.
+- A new report is assigned to its reporter: the form says so, and the reporter's list, the board card, the task list
+  and the task detail show the reporter's name.
+- A bug moves To Do by the menu (`/transition`), to In Progress by the keyboard and another bug to To Do by the
+  pointer. Resolving shows "Closes automatically"; reopening from the board asks for a reason first and clears it.
+  No menu ever lists Cancelled. The Tasks view shows only the ordinary task.
+- The team's comment reaches the reporter with the author's name; 25 further comments put the thread on two pages
+  (25, `hasMore`); a reply nests under its parent with `parentId`; a repeated `Idempotency-Key` returns the same
+  comment and a changed body answers 409.
+- Another reporter gets 404 on the thread and on reopen, also in a project both belong to; a reporter gets 403/404
+  on the task routes.
+- The reporter's page has no assignment, status, close or mention control, only comment, reply, refresh and the
+  server-authorized Reopen.
+- Reopen from Resolved: reason required, body is exactly `expectedVersion` and `reason`, the status returns to In
+  Progress, the closure time disappears, the assignee is kept and the reason appears in the thread. After a planner
+  reassigns the bug, Refresh shows the developer's name. The team then closes the bug by hand while the reporter's
+  form is open: the reporter gets the conflict message with the reason kept, sees Closed, and reopens again.
+- A reporter who still holds an open report cannot be removed (409 `MEMBER_IN_USE`); after reassignment removal works.
+
+Intermittent two-factor failure (not explained): on run A the existing test "an invited CEO signs in and regains
+access after reactivation in People" failed twice at the one-time code step of the Settings set-up dialog. The same
+test passed on run B, on an earlier full run of this slice, and 3 of 3 times alone. Running `features.spec.ts` on its
+own gave 5 passes and 1 failure, that one in the neighbouring test "invite → redeem → sign in → enroll MFA…" at the
+URL check after a one-time code. Both steps verify a time-based code; neither the set-up dialog nor the server check
+changed in this slice (the only sign-in change is the removed hint). The cause was not found and the failure context
+of run A was not kept, so treat the two-factor tests as intermittent until someone captures one.
+
+Found while verifying:
+1. The API refuses to change the assignee of a Resolved bug (409 `TASK_IN_REVIEW`). The task detail shows the
+   existing conflict message; the bug has to be reopened or closed first. Recorded here in case Codex wants a bug in
+   Resolved to stay reassignable.
+2. A team member's reason for sending a bug back to In Progress goes to the history only. Only the reporter's reopen
+   reason is posted to the discussion.
+3. My Work still groups an assigned bug under the task heading for its state ("In Review"), while its chip reads
+   Resolved. The grouping vocabulary there is `myWorkStates`, which has no bug variant.
 
 **2026-12-18, contract 0.21.1: themed pickers, database-driven vocabulary, Bug Reporter and two-factor challenge.**
 Three slices on the local branch `backend/bug-reporter`, all uncommitted, verified together:

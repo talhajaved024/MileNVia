@@ -147,7 +147,7 @@ export function extras(c) {
     const q =
       "WITH visible AS (SELECT t.id" +
       base +
-      "), cycles AS (SELECT v.id,min(e.occurred_at) FILTER(WHERE e.state='active') started,max(e.occurred_at) FILTER(WHERE e.state='done') completed FROM visible v JOIN task_events e ON e.task_id=v.id WHERE e.event_type IN('transition','move') GROUP BY v.id) SELECT date(completed/1000,'unixepoch') day,count(*) count,sum((completed-started)/60000.0) minutes,count(started) timed FROM cycles WHERE completed BETWEEN $start AND $end GROUP BY day ORDER BY day";
+      "), cycles AS (SELECT v.id,min(e.occurred_at) FILTER(WHERE e.state='active') started,max(e.occurred_at) FILTER(WHERE e.state='done') completed FROM visible v JOIN task_events e ON e.task_id=v.id WHERE e.event_type IN('transition','move','autoCloseBug','reopenBug') GROUP BY v.id) SELECT date(completed/1000,'unixepoch') day,count(*) count,sum((completed-started)/60000.0) minutes,count(started) timed FROM cycles WHERE completed BETWEEN $start AND $end GROUP BY day ORDER BY day";
     const dates = { start: Date.parse(start), end: Date.parse(end) + 86399999 },
       cycles = rows(q, dates);
     const workload = rows(
@@ -184,7 +184,7 @@ export function extras(c) {
     const rows = sql(q).all(bindings(q, { sid: s.id })),
       baselineMinutes = rows.reduce((a, r) => a + r.estimate_minutes, 0);
     const events = sql(
-      "SELECT ss.task_id,e.state,e.occurred_at FROM sprint_task_snapshots ss JOIN tasks t ON t.id=ss.task_id JOIN task_events e ON e.task_id=t.id WHERE ss.sprint_id=$sid AND e.occurred_at>=ss.captured_at AND e.event_type IN('move','transition')" +
+      "SELECT ss.task_id,e.state,e.occurred_at FROM sprint_task_snapshots ss JOIN tasks t ON t.id=ss.task_id JOIN task_events e ON e.task_id=t.id WHERE ss.sprint_id=$sid AND e.occurred_at>=ss.captured_at AND e.event_type IN('move','transition','autoCloseBug','reopenBug')" +
         own +
         " ORDER BY e.occurred_at,e.id",
     ).all(bindings(q, { sid: s.id }));

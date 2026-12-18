@@ -41,6 +41,7 @@ from the current repository on a **fresh** database created with Codex's seeding
 | HR-0016 | A marker sent without a usable cookie answers `SESSION_REPLACED` instead of `UNAUTHENTICATED` | Low | **OPEN** (0.13.0) |
 | HR-0017 | CSV export jobs fail on a long-running development API; the cause is not reported | Medium | **OPEN** (observed on 0.20.0, `backend/bug-reporter`) |
 | HR-0018 | Eligibility the catalog does not carry yet: project owner, factor reset, analytics scope | Medium | **OPEN** (0.21.1) |
+| HR-0019 | Bug workflow data the UI has to derive: reported-by-reporter flag, comment and reason length limits, staff `authorName`, an explicit place for a status change on the bug board | Low | **OPEN** (0.22.1) |
 
 Note (not a request): a Manager who is a project member but not its manager receives 404 on the project. This matches the
 spec §05 matrix ("Read project: Managed"), so the UI's member picker may list managers whose membership does not grant them access.
@@ -48,6 +49,46 @@ spec §05 matrix ("Read project: Managed"), so the UI's member picker may list m
 ---
 
 Two requests are open as of contract 0.13.0: **HR-0014** (Low, 0.8.0; display part addressed by `User.canResendInvite` in 0.12.0) and **HR-0016** (Low, new). HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
+
+## Sync check: 2026-12-18, contracts 0.22.0 and 0.22.1 (bug assignment, bug board, shared discussion, reporter reopen)
+
+Observed in the uncommitted working tree on `main` (diff against `fd7744c`): `packages/contracts/openapi.yaml`
+**0.22.1** (sha256 `238bab81b9e67b61…` with LF line endings, 114 operations; generated types `02504f9f633a572d…`),
+migration `019-bug-workflow.sql`, read with `docs/backend/claude-bug-workflow.md` (including its "Sign-in copy removal"
+and "Reopen a bug" sections) and `docs/backend/status.md`. Nothing was regenerated. `npm run typecheck` PASS before and
+after the slice.
+
+Built against it (see `status.md`, slice FE-BUGFLOW): the Tasks/Bugs switch and bug lanes in `ProjectBoard`, assignee
+names and the automatic closure time on the board, list, detail and the reporter's list, the system history events,
+the reporter's report page with the shared discussion and **Reopen bug**, and the removal of the two-factor hint.
+New operations in use: `bugComments`, `commentOnBug`, `reopenBug`; `listTasks` with `board`; lookups `boards` and
+`bugStates`.
+
+### HR-0019: Bug workflow data the UI has to derive (Low)
+
+None of these blocks the slice; each is a place where the UI works from an inference or from the server's answer
+instead of data.
+
+1. **Was this bug filed by a Bug Reporter?** The team must be told that the reporter reads the whole discussion.
+   `Task` has no such flag. The UI shows the notice on a `board: "bugs"` task whose `reporterId` is a current project
+   member with a role the catalog marks `canBeAssignee: false`. A reporter who has since been removed from the project
+   is not in the roster, so the notice disappears although they could read the thread again if re-added.
+   **Requested:** `Task.sharedWithReporter` (boolean) or `Task.reporterName` plus a flag, set by the server.
+2. **Comment and reopen-reason lengths.** The contract limits a bug comment to 4000 characters and a reopen reason to
+   500, but `Lookups.limits` has neither, so the UI does not count characters and shows the server's 400 as "not
+   accepted, shorten it". **Requested:** `limits.bugComment` and `limits.bugReopenReason`.
+3. **`Comment.authorName` on `GET /tasks/{task}/comments`.** A reporter's comment on the team side is named from the
+   member roster; after the reporter leaves the project it reads "Former member" unless the task route also returns
+   `authorName` (the UI already prefers it when present). **Requested:** return it on the task route as on the bug route.
+4. **Status change versus ordering on the bug board.** The UI sends `POST /tasks/{task}/transition` for a status
+   change without a position (menu, keyboard or a drop at the end of a lane) and `POST /tasks/{task}/move` only when a
+   card is placed before another card or reordered in its lane. For `/move` it uses the `columnId` of the card it lands
+   before, or the moved card's own column. A project whose workflow has two columns of one category therefore keeps
+   bugs in whichever column they were placed in, shown together in one lane. Tell me if you would prefer a
+   `state`-based ordering call.
+5. **Scheduled closure in a browser run.** `closeDueBugs` runs on the worker after 24 hours; the browser suite cannot
+   advance the clock and must not touch SQLite, so the automatic closure is verified only by your Fastify tests and by
+   component tests of the rendering. A development-only clock or job trigger would allow a browser check.
 
 ## Sync check: 2026-12-18, contracts 0.21.0 and 0.21.1 (database-backed choices, `GET /lookups`)
 

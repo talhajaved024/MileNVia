@@ -161,7 +161,7 @@ function TaskRow({ task }: { task: Task }) {
     <li className="flex min-h-9 items-center gap-2 border-b border-border px-1 last:border-0">
       <span className="w-24 shrink-0 truncate font-mono text-xs text-muted">{task.projectKey}-{task.number}</span>
       <Link to={href(task.id)} className="min-w-0 flex-1 truncate hover:underline">{task.title}</Link>
-      <StatusChip state={task.state} />
+      <StatusChip state={task.state} board={task.board} />
     </li>
   );
 }
@@ -452,7 +452,7 @@ export function TaskHistory({ task: t, members }: { task: Task; members: Map<str
           <li key={e.id} className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border py-1.5 text-sm last:border-0">
             <Person id={e.actorId} members={members} empty="System" fallback={e.actorId === identity.id ? identity.name : undefined} />
             <span className="text-muted">{describeEvent(e.type)}</span>
-            {e.type === 'transition' || e.type === 'move' || e.type === 'reviewTask' || e.type === 'createTask' ? <StatusChip state={e.state} /> : null}
+            {e.type === 'transition' || e.type === 'move' || e.type === 'reviewTask' || e.type === 'createTask' || e.type === 'autoCloseBug' ? <StatusChip state={e.state} board={t.board} /> : null}
             <time className="ml-auto text-xs text-muted" dateTime={new Date(e.occurredAt).toISOString()} title={formatInstant(e.occurredAt, identity.timezone)}>{formatRelative(e.occurredAt)}</time>
           </li>
         ))}

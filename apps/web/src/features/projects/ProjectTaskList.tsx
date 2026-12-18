@@ -1,5 +1,5 @@
 import { AlertCircle, ChevronDown, Plus, X } from 'lucide-react';
-import { useCatalog } from '@/api/lookups';
+import { stateGroup, useCatalog } from '@/api/lookups';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import type { Task, TaskState } from '@/api/contract';
@@ -47,12 +47,14 @@ function BulkBar({ selected, projectId, onDone }: { selected: Task[]; projectId:
   const catalog = useCatalog();
   // All or nothing: offer only states every selected task may move to (server `allowedStates`), in catalog order.
   const targets = catalog.sorted('taskStates', selected.reduce<TaskState[]>((common, t, i) => (i === 0 ? [...t.allowedStates] : common.filter((s) => t.allowedStates.includes(s))), []));
+  // A selection of bugs only reads its states as the bug board does (Resolved, Closed); a mixed one uses the task names.
+  const group = stateGroup(selected.every((t) => t.board === 'bugs') ? 'bugs' : 'tasks');
   const [pending, setPending] = useState<TaskState | null>(null);
   const [reason, setReason] = useState('');
   const run = (state: TaskState, why?: string) =>
     bulk.mutateAsync({ items: selected, state, reason: why }).then(
       (res) => {
-        const message = `${res.items.length} task${res.items.length === 1 ? '' : 's'} moved to ${catalog.label('taskStates', state)}`;
+        const message = `${res.items.length} task${res.items.length === 1 ? '' : 's'} moved to ${catalog.label(group, state)}`;
         toast.success(message);
         announce(message);
         onDone();
@@ -82,7 +84,7 @@ function BulkBar({ selected, projectId, onDone }: { selected: Task[]; projectId:
           {targets.length === 0 ? <MenuItem disabled>No status fits every selected task</MenuItem> : null}
           {targets.map((s) => {
             const Icon = stateLook(s).icon;
-            return <MenuItem key={s} onSelect={() => choose(s)}><Icon aria-hidden="true" /> {catalog.label('taskStates', s)}</MenuItem>;
+            return <MenuItem key={s} onSelect={() => choose(s)}><Icon aria-hidden="true" /> {catalog.label(group, s)}</MenuItem>;
           })}
         </MenuContent>
       </Menu>
@@ -93,7 +95,7 @@ function BulkBar({ selected, projectId, onDone }: { selected: Task[]; projectId:
           open
           onOpenChange={(o) => !o && setPending(null)}
           tone="primary"
-          title={`Move ${selected.length} tasks to ${catalog.label('taskStates', pending)}`}
+          title={`Move ${selected.length} tasks to ${catalog.label(group, pending)}`}
           description="Some selected tasks are being reopened or sent back. Add a short reason for the history."
           confirmLabel="Move tasks"
           onConfirm={() => (reason.trim() ? run(pending, reason.trim()) : Promise.reject(new Error('reason')))}
@@ -168,7 +170,8 @@ export function ProjectTaskList() {
               </thead>
               <tbody>
                 {items.map((t) => {
-                  const assignee = t.assigneeId ? byId.get(t.assigneeId) : undefined;
+                  // The server's current name (0.22.0): a reporter assigned to their own report may be outside the loaded roster.
+                  const assigneeName = t.assigneeName ?? (t.assigneeId ? byId.get(t.assigneeId)?.name : undefined);
                   return (
                     <tr key={t.id} className={cn('border-b border-border last:border-0 hover:bg-surface-2', selected.has(t.id) && 'bg-accent-soft/60')}>
                       {selectable ? (
@@ -188,7 +191,7 @@ export function ProjectTaskList() {
                       <td className="hidden h-row px-cell lg:table-cell"><PriorityBadge priority={t.priority} /></td>
                       <td className="h-row px-cell">
                         {t.assigneeId ? (
-                          <span className="flex min-w-0 items-center gap-2"><Avatar name={assignee?.name ?? 'Member'} id={t.assigneeId} size="sm" decorative /><span className="truncate">{assignee?.name ?? 'Former member'}</span></span>
+                          <span className="flex min-w-0 items-center gap-2"><Avatar name={assigneeName ?? 'Member'} id={t.assigneeId} size="sm" decorative /><span className="truncate">{assigneeName ?? 'Former member'}</span></span>
                         ) : <span className="text-muted">Unassigned</span>}
                       </td>
                       <td className="hidden h-row px-cell text-sm lg:table-cell"><DueCell task={t} today={today} /></td>
@@ -208,7 +211,7 @@ export function ProjectTaskList() {
                   <Link to={href(t.id)} preventScrollReset className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 font-mono text-xs text-muted"><TypeIcon type={t.type} /> {project.key}-{t.number}</span>
                     <span className="block truncate font-medium">{t.title}</span>
-                    <span className="mt-0.5 flex items-center gap-2 text-xs"><PriorityBadge priority={t.priority} hideNormal /><DueCell task={t} today={today} /></span>
+                    <span className="mt-0.5 flex items-center gap-2 text-xs"><PriorityBadge priority={t.priority} hideNormal /><DueCell task={t} today={today} /><span className="truncate text-muted">{t.assigneeId ? (t.assigneeName ?? byId.get(t.assigneeId)?.name ?? 'Former member') : 'Unassigned'}</span></span>
                   </Link>
                   <TaskStateMenu task={t} projectId={project.id} size="sm" />
                 </li>

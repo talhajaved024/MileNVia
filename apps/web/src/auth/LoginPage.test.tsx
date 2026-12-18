@@ -106,8 +106,12 @@ describe('two-factor challenge', () => {
     const logins = stub(() => json(200, identity()));
     renderLogin();
     const code = await toChallenge();
+    // No hint under the boxes (owner request, 2026-12-18): nothing describes the input until there is an error.
+    expect(screen.queryByText(/Signs in as soon as/)).toBeNull();
+    expect(code).not.toHaveAttribute('aria-describedby');
     fireEvent.change(code, { target: { value: '12a' } });
     expect(await screen.findByText('Use digits only.')).toBeInTheDocument();
+    expect(code).toHaveAccessibleDescription('Use digits only.');
     expect(code).toHaveValue('');
     fireEvent.paste(code, { clipboardData: { getData: () => '1234567' } });
     expect(await screen.findByText(/exactly 6 digits/)).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { CornerDownRight, MessageSquare, Reply } from 'lucide-react';
+import { CornerDownRight, MessageSquare, Reply, Users } from 'lucide-react';
 import { useCatalog } from '@/api/lookups';
 import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import type { Comment, Member } from '@/api/contract';
@@ -160,14 +160,20 @@ function Body({ text, names }: { text: string; names: string[] }) {
   return <>{parts.map((part, i): ReactNode => (i % 2 === 1 ? <strong key={i} className="font-semibold text-accent">{part}</strong> : part))}</>;
 }
 
-export function Comments({ taskId, members, canComment }: { taskId: string; members: Map<string, Member>; canComment: boolean }) {
+/**
+ * `sharedWith`: the Bug Reporter who filed this bug. They read this same thread, earlier comments included, from the
+ * Bugs workspace (contract 0.22.0), so the team is told before writing.
+ */
+export function Comments({ taskId, members, canComment, sharedWith }: { taskId: string; members: Map<string, Member>; canComment: boolean; sharedWith?: string }) {
   const identity = useIdentity();
   const comments = useComments(taskId);
   const [replyTo, setReplyTo] = useState<string | null>(null);
-  const nameOf = (id: string) => (id === identity.id ? identity.name : (members.get(id)?.name ?? 'Former member'));
+  const authors = new Map<string, string>();
+  const nameOf = (id: string) => (id === identity.id ? identity.name : (members.get(id)?.name ?? authors.get(id) ?? 'Former member'));
   const names = useMemo(() => [...members.values()].map((m) => m.name), [members]);
 
   const all = flattenPages(comments.data);
+  for (const c of all) if (c.authorName) authors.set(c.authorId, c.authorName);
   const byParent = new Map<string | null, Comment[]>();
   for (const c of all) {
     const parent = c.parentId && all.some((p) => p.id === c.parentId) ? c.parentId : null;
@@ -213,6 +219,12 @@ export function Comments({ taskId, members, canComment }: { taskId: string; memb
 
   return (
     <div className="flex flex-col gap-4">
+      {sharedWith ? (
+        <p role="note" className="flex items-start gap-2 rounded-lg border border-info/30 bg-info-soft px-3 py-2 text-sm">
+          <Users className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+          <span><span className="font-medium">Shared with the reporter.</span> {sharedWith} filed this bug and can read this whole discussion, including earlier comments, and reply to it.</span>
+        </p>
+      ) : null}
       {comments.isPending ? (
         <div className="flex flex-col gap-3" role="status" aria-label="Loading comments"><Skeleton className="h-12" /><Skeleton className="h-12" /></div>
       ) : comments.isError ? (

@@ -14,6 +14,7 @@ const writeOperations = new Set(
 );
 import { mayManage, mayWork, mayAssign, mayReview } from "./policy.ts";
 import { moveTask, readFlow, configureFlow } from "./workflow.mjs";
+import { bugDestinations } from "./bug-workflow.mjs";
 import { bugWorkspace } from "./bugs.mjs";
 import { extras } from "./resources.mjs";
 import { admin } from "./admin.mjs";
@@ -288,12 +289,19 @@ export function domain(db, secret) {
         csrfToken: mac(secret, "session:" + session),
       };
     if (
-      ["bugProjects", "myBugReports", "reportBug", "checkBugProject"].includes(
-        op,
-      )
+      [
+        "bugProjects",
+        "myBugReports",
+        "reportBug",
+        "checkBugProject",
+        "bugComments",
+        "commentOnBug",
+        "reopenBug",
+      ].includes(op)
     ) {
       if (actor.role !== "bug_reporter") fail(403, "FORBIDDEN");
       return bugWorkspace({
+        db,
         op,
         actor,
         ctx,
@@ -360,7 +368,7 @@ export function domain(db, secret) {
       "SELECT p.id,p.public_id,p.name,p.key,p.version,p.archived,p.owner_id,p.team_lead_id,(SELECT public_id FROM users WHERE id=p.team_lead_id) lead_public,p.description,p.status,p.start_date,p.due_date,p.timezone,(SELECT public_id FROM users WHERE id=p.owner_id) AS owner FROM projects p WHERE " +
       hasProject;
     const selectTask =
-      "SELECT t.id,t.public_id,t.number,t.title,t.state,t.version,t.project_id,t.updated_at,p.public_id AS project_public,p.key AS project_key,(SELECT group_concat(dest.category) FROM workflow_transitions edge JOIN workflow_statuses dest ON dest.id=edge.to_id WHERE edge.project_id=t.project_id AND edge.from_id=pos.status_id) destinations,t.assignee_id,t.reviewer_id,t.reporter_id,a.role AS assignee_role,a.public_id AS assignee,r.public_id AS reviewer,p.archived,pl.due_date,pl.priority,pl.estimate_minutes,sp.public_id AS sprint,mi.public_id AS milestone,parent.public_id AS parent,pos.rank,pos.status_id,w.public_id AS column_id,t.description,t.type,t.start_date,t.blocked_reason,t.review_required,(SELECT public_id FROM users WHERE id=t.reporter_id) reporter FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id LEFT JOIN users r ON r.id=t.reviewer_id JOIN task_positions pos ON pos.task_id=t.id JOIN workflow_statuses w ON w.id=pos.status_id LEFT JOIN task_plans pl ON pl.task_id=t.id LEFT JOIN sprints sp ON sp.id=pl.sprint_id LEFT JOIN milestones mi ON mi.id=pl.milestone_id LEFT JOIN tasks parent ON parent.id=pl.parent_id WHERE t.archived_at IS NULL AND " +
+      "SELECT t.id,t.public_id,t.number,t.title,t.state,t.version,t.project_id,t.updated_at,p.public_id AS project_public,p.key AS project_key,CASE WHEN t.type='bug' AND t.state<>'cancelled' THEN (SELECT group_concat(destination) FROM bug_transitions WHERE source=t.state) ELSE (SELECT group_concat(dest.category) FROM workflow_transitions edge JOIN workflow_statuses dest ON dest.id=edge.to_id WHERE edge.project_id=t.project_id AND edge.from_id=pos.status_id) END destinations,t.assignee_id,t.reviewer_id,t.reporter_id,t.auto_close_at,a.name AS assignee_name,a.role AS assignee_role,a.public_id AS assignee,r.public_id AS reviewer,p.archived,pl.due_date,pl.priority,pl.estimate_minutes,sp.public_id AS sprint,mi.public_id AS milestone,parent.public_id AS parent,pos.rank,pos.status_id,w.public_id AS column_id,t.description,t.type,t.start_date,t.blocked_reason,t.review_required,(SELECT public_id FROM users WHERE id=t.reporter_id) reporter FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id LEFT JOIN users r ON r.id=t.reviewer_id JOIN task_positions pos ON pos.task_id=t.id JOIN workflow_statuses w ON w.id=pos.status_id LEFT JOIN task_plans pl ON pl.task_id=t.id LEFT JOIN sprints sp ON sp.id=pl.sprint_id LEFT JOIN milestones mi ON mi.id=pl.milestone_id LEFT JOIN tasks parent ON parent.id=pl.parent_id WHERE t.archived_at IS NULL AND " +
       hasProject +
       taskScope;
     function bindings(q, args = {}) {
@@ -414,25 +422,27 @@ export function domain(db, secret) {
     const allowed = (t) =>
       !work(t)
         ? []
-        : [
-            ...new Set(
-              (t.destinations ?? "")
-                .split(",")
-                .filter(
-                  (n) =>
-                    n &&
-                    (n !== "cancelled" || ceo || manager) &&
-                    (n !== "done" ||
-                      !t.review_required ||
-                      (t.state === "review" && review(t))) &&
-                    (!["review", "done", "cancelled"].includes(t.state) ||
-                      review(t)) &&
-                    (n !== "review" ||
-                      !t.review_required ||
-                      t.reviewer_id !== null),
-                ),
-            ),
-          ];
+        : t.type === "bug" && t.state !== "cancelled"
+          ? bugDestinations(t, review(t))
+          : [
+              ...new Set(
+                (t.destinations ?? "")
+                  .split(",")
+                  .filter(
+                    (n) =>
+                      n &&
+                      (n !== "cancelled" || ceo || manager) &&
+                      (n !== "done" ||
+                        !t.review_required ||
+                        (t.state === "review" && review(t))) &&
+                      (!["review", "done", "cancelled"].includes(t.state) ||
+                        review(t)) &&
+                      (n !== "review" ||
+                        !t.review_required ||
+                        t.reviewer_id !== null),
+                  ),
+              ),
+            ];
     const taskDto = (t) => ({
       id: t.public_id,
       projectId: t.project_public,
@@ -463,10 +473,13 @@ export function domain(db, secret) {
       priority: t.priority ?? "normal",
       estimateMinutes: t.estimate_minutes ?? 0,
       assigneeId: t.assignee,
+      assigneeName: t.assignee_name,
+      board: t.type === "bug" && t.state !== "cancelled" ? "bugs" : "tasks",
+      autoCloseAt: t.auto_close_at,
       reviewerId: t.reviewer,
       version: t.version,
       canEdit: work(t),
-      canReview: t.state === "review" && review(t),
+      canReview: t.state === "review" && !t.auto_close_at && review(t),
     });
     function page(base, column, args, format, order = "asc") {
       const limit = query.limit ?? 25,
@@ -637,7 +650,8 @@ export function domain(db, secret) {
         return flow;
       });
     if (op === "reviewTask") {
-      if (t.state !== "review") fail(409, "INVALID_TRANSITION");
+      if (t.state !== "review" || t.auto_close_at)
+        fail(409, "INVALID_TRANSITION");
       return execute("transition", {
         ...ctx,
         body: {
@@ -669,7 +683,7 @@ export function domain(db, secret) {
     if (op === "reviewQueue")
       return page(
         selectTask +
-          " AND t.state='review' AND t.reviewer_id=$actor AND p.archived=0",
+          " AND t.state='review' AND t.auto_close_at IS NULL AND t.reviewer_id=$actor AND p.archived=0",
         "t.id",
         {},
         taskDto,
@@ -730,7 +744,7 @@ export function domain(db, secret) {
     if (op === "companyDashboard") {
       if (!ceo) fail(403, "FORBIDDEN");
       const counts = sql(
-        "SELECT (SELECT count(*) FROM projects WHERE archived=0) projects,(SELECT count(*) FROM users WHERE active=1) activeAccounts,count(*) FILTER(WHERE t.state NOT IN('done','cancelled') AND pl.due_date<pm_today(p.timezone)) overdue,count(*) FILTER(WHERE t.state='done' AND EXISTS(SELECT 1 FROM task_events e WHERE e.task_id=t.id AND e.event_type IN('transition','move') AND e.state='done' AND e.occurred_at>=?)) doneLast30Days FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN task_plans pl ON pl.task_id=t.id WHERE t.archived_at IS NULL AND p.archived=0",
+        "SELECT (SELECT count(*) FROM projects WHERE archived=0) projects,(SELECT count(*) FROM users WHERE active=1) activeAccounts,count(*) FILTER(WHERE t.state NOT IN('done','cancelled') AND pl.due_date<pm_today(p.timezone)) overdue,count(*) FILTER(WHERE t.state='done' AND EXISTS(SELECT 1 FROM task_events e WHERE e.task_id=t.id AND e.event_type IN('transition','move','autoCloseBug') AND e.state='done' AND e.occurred_at>=?)) doneLast30Days FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN task_plans pl ON pl.task_id=t.id WHERE t.archived_at IS NULL AND p.archived=0",
       ).get(now - 30 * 86400000);
       return {
         ...counts,
@@ -973,6 +987,12 @@ export function domain(db, secret) {
             key,
         );
       }
+    if (op === "tasks" && query.board)
+      clauses.push(
+        query.board === "bugs"
+          ? " AND t.type='bug' AND t.state<>'cancelled'"
+          : " AND (t.type<>'bug' OR t.state='cancelled')",
+      );
     if (query.q && op === "tasks") {
       filters.search = query.q;
       clauses.push(" AND instr(lower(t.title),lower($search))>0");
@@ -1002,14 +1022,14 @@ export function domain(db, secret) {
     }
     if (op === "dashboard") {
       const q =
-        "SELECT count(*) FILTER(WHERE t.assignee_id=$actor) assigned,count(*) FILTER(WHERE t.reviewer_id=$actor AND t.state='review') reviewRequests,count(*) FILTER(WHERE pl.due_date<pm_today(p.timezone)) overdue FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN task_plans pl ON pl.task_id=t.id WHERE p.archived=0 AND t.archived_at IS NULL AND t.state NOT IN ('done','cancelled') AND " +
+        "SELECT count(*) FILTER(WHERE t.assignee_id=$actor) assigned,count(*) FILTER(WHERE t.reviewer_id=$actor AND t.state='review' AND t.auto_close_at IS NULL) reviewRequests,count(*) FILTER(WHERE pl.due_date<pm_today(p.timezone)) overdue FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN task_plans pl ON pl.task_id=t.id WHERE p.archived=0 AND t.archived_at IS NULL AND t.state NOT IN ('done','cancelled') AND " +
         hasProject +
         taskScope;
       return sql(q).get(bindings(q));
     }
     if (op === "notifications" || op === "readNotification") {
       const q =
-        "SELECT n.id,n.public_id,t.public_id task,u.name actor_name,e.event_type,e.occurred_at,n.read_at FROM notifications n JOIN task_events e ON e.id=n.event_id JOIN users u ON u.id=e.actor_id JOIN tasks t ON t.id=e.task_id JOIN projects p ON p.id=t.project_id WHERE n.recipient_id=$actor AND t.archived_at IS NULL AND " +
+        "SELECT n.id,n.public_id,t.public_id task,coalesce(u.name,'System') actor_name,e.event_type,e.occurred_at,n.read_at FROM notifications n JOIN task_events e ON e.id=n.event_id LEFT JOIN users u ON u.id=e.actor_id JOIN tasks t ON t.id=e.task_id JOIN projects p ON p.id=t.project_id WHERE n.recipient_id=$actor AND t.archived_at IS NULL AND " +
         hasProject +
         taskScope;
       if (op === "notifications")
@@ -1070,7 +1090,7 @@ export function domain(db, secret) {
       case "myWork":
         return page(
           selectTask +
-            " AND (t.assignee_id=$actor OR (t.reviewer_id=$actor AND t.state='review')) AND p.archived=0" +
+            " AND (t.assignee_id=$actor OR (t.reviewer_id=$actor AND t.state='review' AND t.auto_close_at IS NULL)) AND p.archived=0" +
             clauses.join(""),
           "t.id",
           filters,
@@ -1297,13 +1317,32 @@ export function domain(db, secret) {
         if (!work(t)) fail(403, "FORBIDDEN");
         current(t);
         if (op === "transition" || op === "move") {
-          moveTask(db, t, body, op, review, manager || ceo, now);
+          moveTask(
+            db,
+            t,
+            body,
+            op,
+            review,
+            manager || ceo,
+            now,
+            t.type === "bug" && t.state !== "cancelled"
+              ? allowed(t)
+              : undefined,
+          );
         } else {
           if (
             "reviewRequired" in body &&
             ((!ceo && !manager) || t.state === "review")
           )
             fail(403, "FORBIDDEN");
+          if (
+            body.type &&
+            body.type !== t.type &&
+            (t.type === "bug" || body.type === "bug") &&
+            (t.state === "review" ||
+              sql("SELECT 1 FROM bug_reports WHERE task_id=?").get(t.id))
+          )
+            fail(409, "CONFLICT");
           if ("startDate" in body && !mayAssign(actor, t))
             fail(403, "FORBIDDEN");
           if (body.startDate && t.due_date && body.startDate > t.due_date)

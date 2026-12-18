@@ -21,7 +21,7 @@ export function reportWriteError(error: unknown, fallback: string) {
 const DirtyContext = createContext<(key: string, dirty: boolean) => void>(() => undefined);
 
 /** Children report unsaved drafts; navigation and tab close are guarded while any draft is dirty. */
-export function UnsavedGuard({ children }: { children: ReactNode }) {
+export function UnsavedGuard({ children, what = 'You have unsaved edits on this task.' }: { children: ReactNode; what?: string }) {
   const [dirtyKeys, setDirtyKeys] = useState<ReadonlySet<string>>(new Set());
   const report = useCallback((key: string, dirty: boolean) => {
     setDirtyKeys((prev) => {
@@ -48,7 +48,7 @@ export function UnsavedGuard({ children }: { children: ReactNode }) {
           open
           onOpenChange={(open) => !open && blocker.reset()}
           title="Discard unsaved changes?"
-          description="You have unsaved edits on this task. Leaving will discard them."
+          description={`${what} Leaving will discard them.`}
           confirmLabel="Discard and leave"
           onConfirm={() => blocker.proceed()}
         />

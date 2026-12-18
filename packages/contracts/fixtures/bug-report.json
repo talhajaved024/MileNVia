@@ -5,5 +5,10 @@
   "title": "Coupon disappears on refresh",
   "state": "backlog",
   "createdAt": 1797570000000,
-  "hasAttachment": true
+  "hasAttachment": true,
+  "assigneeName": "Alex",
+  "version": 1,
+  "autoCloseAt": null,
+  "commentCount": 0,
+  "canReopen": false
 }

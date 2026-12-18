@@ -15,6 +15,8 @@ export type ProjectPage = Schemas['Projects'];
 export type Task = Schemas['Task'];
 export type TaskState = Task['state'];
 export type TaskPage = Schemas['Tasks'];
+/** Which board a task is on (contract 0.22.0): reported and other open bugs on `bugs`, everything else on `tasks`. */
+export type TaskBoard = NonNullable<Task['board']>;
 export type Member = Schemas['Member'];
 export type MemberPage = Schemas['Members'];
 export type Comment = Schemas['Comment'];

@@ -77,9 +77,13 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
       <Row label="Assignee">
         {t.canAssign ? (
           <ComboField label="Assignee" hideLabel size="sm" value={t.assigneeId ?? ''} disabled={busy} onChange={(id) => doPlan({ assigneeId: id || null }, 'Assignee')}
-            options={withNone('Unassigned', memberList.filter((m) => catalog.canBeAssignee(m.role) || m.id === t.assigneeId).map((m) => ({ id: m.id, label: m.name })))} />
+            options={withNone('Unassigned', [
+              ...memberList.filter((m) => catalog.canBeAssignee(m.role) || m.id === t.assigneeId).map((m) => ({ id: m.id, label: m.name })),
+              // The current assignee is always shown by the server's name, even outside the loaded roster (0.22.0).
+              ...(t.assigneeId && !members.has(t.assigneeId) ? [{ id: t.assigneeId, label: t.assigneeName ?? 'Former member' }] : []),
+            ])} />
         ) : (
-          <span className="inline-block pt-1"><Person id={t.assigneeId} members={members} empty="Unassigned" /></span>
+          <span className="inline-block pt-1"><Person id={t.assigneeId} members={members} empty="Unassigned" fallback={t.assigneeName ?? undefined} /></span>
         )}
       </Row>
 

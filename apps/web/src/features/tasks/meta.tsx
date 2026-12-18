@@ -59,6 +59,9 @@ const EVENT_COPY: Record<string, string> = {
   watch: 'started watching',
   // Contract 0.20.0: a Bug Reporter filed the bug (the event that creates it in the backlog).
   reportBug: 'reported a bug',
+  // Contract 0.22.0: system events with no person behind them (the actor is shown as "System").
+  autoCloseBug: 'closed the bug automatically, 24 hours after it was resolved',
+  assignBugReporter: 'assigned the bug to its reporter',
 };
 
 export function describeEvent(type: string): string {

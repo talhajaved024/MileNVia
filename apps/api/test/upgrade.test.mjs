@@ -157,6 +157,48 @@ test("single-session migration keeps the latest live login per account", () => {
   }
 });
 
+test("019 assigns only eligible open reports and preserves event references", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const dir = new URL("../../../db/migrations/", import.meta.url);
+  function migrate(name) {
+    db.exec("BEGIN");
+    db.exec(readFileSync(new URL(name, dir), "utf8"));
+    db.exec("COMMIT");
+  }
+  for (const name of readdirSync(dir)
+    .sort()
+    .filter((n) => n < "019"))
+    migrate(name);
+  db.exec(`INSERT INTO users(public_id,email,name,role,password_hash,updated_at) VALUES
+  ('mgr','a@example.test','Manager','manager','fixture',1),('rep','b@example.test','Reporter','bug_reporter','fixture',1),('old','c@example.test','Removed','bug_reporter','fixture',1);
+  INSERT INTO projects(public_id,key,name,owner_id,updated_at) VALUES('app','APP','Application',1,1);
+  INSERT INTO project_members(project_id,user_id,removed_at) VALUES(1,1,NULL),(1,2,NULL),(1,3,10);
+  INSERT INTO tasks(public_id,project_id,number,title,type,reporter_id,assignee_id,state,updated_at) VALUES
+  ('a',1,1,'Open','bug',2,NULL,'backlog',1),('b',1,2,'Assigned','bug',2,1,'active',1),
+  ('c',1,3,'Closed','bug',2,NULL,'done',1),('d',1,4,'Removed','bug',3,NULL,'todo',1);
+  INSERT INTO bug_reports(task_id,feature,title,created_at) SELECT id,'Cart',title,1 FROM tasks;
+  INSERT INTO task_events(task_id,actor_id,event_type,state,occurred_at) VALUES(1,2,'reportBug','backlog',1);
+  INSERT INTO notifications(recipient_id,event_id) VALUES(1,1);`);
+  const old = db.prepare("SELECT public_id FROM task_events").get();
+  migrate("019-bug-workflow.sql");
+  assert.deepEqual(
+    db
+      .prepare("SELECT assignee_id FROM tasks ORDER BY id")
+      .all()
+      .map((x) => x.assignee_id),
+    [2, 1, null, null],
+  );
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT e.public_id FROM notifications n JOIN task_events e ON e.id=n.event_id JOIN outbox o ON o.event_id=e.id",
+      )
+      .get(),
+    old,
+  );
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
 test("016 retains account sessions, specialties and legacy attachments", () => {
   const db = new DatabaseSync(":memory:");
   try {

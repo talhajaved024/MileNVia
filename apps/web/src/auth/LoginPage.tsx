@@ -206,7 +206,6 @@ export function LoginPage() {
         : describeError(error).message);
   const waiting = waitUntil !== null;
   const otpErrorId = `${codeId}-error`;
-  const otpHintId = `${codeId}-hint`;
 
   return (
     <div {...stageProps} className="auth-stage flex min-h-dvh flex-col items-center justify-center px-4 py-10">
@@ -253,7 +252,7 @@ export function LoginPage() {
                       value={code}
                       pending={login.isPending}
                       invalid={Boolean(fieldErrors.otp)}
-                      describedBy={fieldErrors.otp ? `${otpErrorId} ${otpHintId}` : otpHintId}
+                      describedBy={fieldErrors.otp ? otpErrorId : undefined}
                       onChange={(value) => {
                         setCode(value);
                         if (fieldErrors.otp) setFieldErrors({});
@@ -262,7 +261,6 @@ export function LoginPage() {
                       onComplete={(value) => signIn(value)}
                     />
                     {fieldErrors.otp ? <p id={otpErrorId} role="alert" className="text-sm text-danger">{fieldErrors.otp}</p> : null}
-                    <p id={otpHintId} className="text-xs text-muted">Signs in as soon as all 6 digits are in. A code works once and changes every 30 seconds.</p>
                   </div>
                   <Button type="submit" variant="primary" className="glass-button mt-2 w-full" loading={login.isPending} disabled={waiting}>{login.isPending ? 'Verifying…' : 'Verify'}</Button>
                   <Button type="button" variant="ghost" className="w-full" disabled={login.isPending} onClick={() => switchMode('recovery')}>Use a recovery code</Button>

@@ -209,7 +209,7 @@ function SprintDetail({ project, sprint, sprints }: { project: Project; sprint: 
           <ul className="divide-y divide-border">
             {items.map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-4 py-2">
-                <StatusChip state={t.state} />
+                <StatusChip state={t.state} board={t.board} />
                 <Link to={href(t.id)} preventScrollReset className="min-w-0 flex-1 truncate hover:underline"><span className="font-mono text-xs text-muted">{project.key}-{t.number}</span> {t.title}</Link>
                 <span className="tabular hidden text-xs text-muted sm:inline">{t.estimateMinutes ? formatMinutes(t.estimateMinutes) : 'No estimate'}</span>
                 {canPlan && t.state !== 'done' && t.state !== 'cancelled' ? <PlanRow task={t} sprintId={null} projectKey={project.key} label="Remove" /> : null}

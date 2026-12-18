@@ -105,7 +105,7 @@ export function planning(c) {
       );
     case "history":
       return page(
-        "SELECT e.id,e.public_id,e.event_type,e.state,e.occurred_at,u.public_id actor FROM task_events e JOIN users u ON u.id=e.actor_id WHERE e.task_id=$tid",
+        "SELECT e.id,e.public_id,e.event_type,e.state,e.occurred_at,u.public_id actor FROM task_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.task_id=$tid",
         "e.id",
         { tid: t.id },
         (r) => ({
@@ -267,7 +267,7 @@ export function planning(c) {
             (body.assigneeId ?? null) !== (t.assignee ?? null)
           )
             fail(409, "TASK_IN_REVIEW");
-          if ("assigneeId" in body) {
+          if ("assigneeId" in body && body.assigneeId !== t.assignee) {
             const m = body.assigneeId
               ? member({ id: pid }, body.assigneeId)
               : null;
@@ -294,7 +294,7 @@ export function planning(c) {
           }
           if (
             (assignee !== null && reviewer === assignee) ||
-            (t.state === "review" && reviewer === null)
+            (t.state === "review" && !t.auto_close_at && reviewer === null)
           )
             fail(409, "INVALID_REVIEWER");
           sql("UPDATE tasks SET assignee_id=?,reviewer_id=? WHERE id=?").run(

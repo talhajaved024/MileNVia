@@ -500,5 +500,37 @@
       "code": "7",
       "label": "Sun"
     }
+  ],
+  "bugStates": [
+    {
+      "code": "backlog",
+      "label": "Backlog"
+    },
+    {
+      "code": "todo",
+      "label": "To Do"
+    },
+    {
+      "code": "active",
+      "label": "In Progress"
+    },
+    {
+      "code": "review",
+      "label": "Resolved"
+    },
+    {
+      "code": "done",
+      "label": "Closed"
+    }
+  ],
+  "boards": [
+    {
+      "code": "tasks",
+      "label": "Tasks"
+    },
+    {
+      "code": "bugs",
+      "label": "Bugs"
+    }
   ]
 }

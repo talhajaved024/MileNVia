@@ -1,4 +1,7 @@
-import { Archive, Check, Eye, EyeOff, Link2, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { Archive, Check, Clock, Eye, EyeOff, Link2, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
+import { useIdentity } from '@/auth/session';
+import { formatInstant } from '@/lib/format';
 import { Tabs } from 'radix-ui';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -157,6 +160,8 @@ export function TaskDetail({ taskId, onClose }: { taskId: string; onClose?: () =
   const project = useProject(projectId ?? '');
   const { map: members } = useMemberMap(projectId);
   const [tab, setTab] = useState('comments');
+  const catalog = useCatalog();
+  const identity = useIdentity();
 
   if (task.isPending) {
     return (
@@ -170,6 +175,13 @@ export function TaskDetail({ taskId, onClose }: { taskId: string; onClose?: () =
   if (task.isError) return <div className="p-5"><ErrorState error={task.error} onRetry={() => void task.refetch()} /></div>;
   const t = task.data;
   const p = projectId ? project.data : undefined;
+  /*
+   * The person who reported a bug-board item, when they are a current member whose role the catalog marks as never
+   * taking assigned work: a Bug Reporter. Only they reach this thread through the Bugs workspace (HR-0019 asks for an
+   * explicit flag).
+   */
+  const reporter = t.board === 'bugs' ? members.get(t.reporterId) : undefined;
+  const sharedWith = reporter && !catalog.canBeAssignee(reporter.role) ? reporter.name : undefined;
 
   return (
     <UnsavedGuard>
@@ -187,6 +199,15 @@ export function TaskDetail({ taskId, onClose }: { taskId: string; onClose?: () =
         </header>
 
         {t.canReview && t.state === 'review' ? <ReviewBanner task={t} /> : null}
+        {t.autoCloseAt ? (
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-4 py-3 text-base">
+            <Clock className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span>
+              Resolved. Closes automatically on <time dateTime={new Date(t.autoCloseAt).toISOString()}>{formatInstant(t.autoCloseAt, identity.timezone, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+              {identity.timezone ? ` (${identity.timezone})` : ''} unless it is closed or reopened first.
+            </span>
+          </p>
+        ) : null}
 
         {/* Properties render once: after the description on narrow containers, as a sticky sidebar on wide ones. */}
         <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_280px] @3xl:items-start">
@@ -205,7 +226,7 @@ export function TaskDetail({ taskId, onClose }: { taskId: string; onClose?: () =
                 <Tabs.Trigger value="history" className={tabClass}>History</Tabs.Trigger>
                 <Tabs.Trigger value="time" className={tabClass}>Time</Tabs.Trigger>
               </Tabs.List>
-              <Tabs.Content value="comments" className="focus-visible:outline-none"><Comments taskId={t.id} members={members} canComment={t.canComment} /></Tabs.Content>
+              <Tabs.Content value="comments" className="focus-visible:outline-none"><Comments taskId={t.id} members={members} canComment={t.canComment} sharedWith={sharedWith} /></Tabs.Content>
               <Tabs.Content value="history" className="focus-visible:outline-none"><TaskHistory task={t} members={members} /></Tabs.Content>
               <Tabs.Content value="time" className="focus-visible:outline-none"><TaskTime task={t} members={members} /></Tabs.Content>
             </Tabs.Root>

@@ -1,6 +1,24 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-18. The backend lives in `apps/api`. Shared contract 0.21.1 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-18. The backend lives in `apps/api`. Shared contract 0.22.1 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## Reporter reopening · 2026-12-18
+
+Contract 0.22.1, migration 019, working-tree diff against fd7744c. [Frontend handoff](claude-bug-workflow.md). POST /api/v1/bugs/projects/{project}/reports/{report}/reopen returns the submitter's own resolved or closed bug to In Progress. The same transaction clears any closure deadline, adds the reason as a shared comment and records the activity, notifications and audit entry. All other status changes stay restricted.
+
+- PASS. npm run contracts:check, npm run typecheck, npm run typecheck --workspace @pm/web and changed backend file formatting. The frontend was being edited concurrently.
+- PASS. npm test, 32/32 with CLI subprocesses enabled. SQLite HTTP tests exercised resolved, manually closed and automatically closed reports, stale retries, forbidden target overrides, another reporter and removed membership. 570 role decisions, 342 resource-scope denials and 78 CEO-only denials.
+- PASS. Local npm run bench with BENCH_SECONDS=60, 50 manager sessions. 19,782 reads and 4,950 writes with p95 43.519 and 46.431 ms, one setup login throttle, no workload errors and clean integrity. Standard software workload only.
+- PENDING. Claude's Reopen control and authorized browser evidence, target-host verification, human review and deployment.
+
+## Bug assignment, workflow and comments · 2026-12-18
+
+Contract 0.22.0 and migration 019, working-tree diff against fd7744c. [Claude handoff and HTTP evidence](claude-bug-workflow.md). Reporter assignment gives no software workspace permissions. Only the submitting reporter with active membership can read and contribute to the shared discussion through the Bugs endpoints. Earlier team comments become visible to that reporter. The owner should review their suitability before deployment.
+
+- PASS. npm run contracts:check, npm run typecheck and npm run typecheck --workspace @pm/web. The web check covers existing consumers only.
+- PASS. npm test outside the sandbox after Windows denied child process startup. All 32 tests passed, including the automatic job loop, controlled 24-hour boundary, manual close and reopen, assignment and membership changes, thread isolation, reply replay and populated upgrade with notification and outbox references. 564 role decisions, 336 resource-scope denials and 78 CEO-only denials.
+- PASS. Local npm run bench with BENCH_SECONDS=60 on Windows, Node 26.13.0, SQLite 3.54.0, migration 019. The 50-session standard workload recorded 19,763 reads and 4,943 writes, p95 45.055/47.135 ms and p99 52.191/53.311 ms. One setup login throttle, zero workload errors and clean integrity. The run overlapped testing and began before final query refinements. It does not measure bug-specific load.
+- NOT RUN. Full target-host benchmark, staging upgrade and authorized browser tests for the new workflow. Claude owns UI work and browser evidence. Human review and deployment remain pending.
 
 ## Themed control preparation · 2026-12-18
 

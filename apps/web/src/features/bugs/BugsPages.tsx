@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Bug, CheckCircle2, FolderKanban, Lock, Paperclip, Plus, X } from 'lucide-react';
+import { Bug, CheckCircle2, Clock, FolderKanban, Lock, MessageSquare, Paperclip, Plus, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { forgetBugProject, isLostMembership, useBugProjects, useMyBugReports } from '@/api/bugs';
@@ -171,7 +171,7 @@ export function BugProjectPage() {
           ) : (
             <>
               <ul className="divide-y divide-border" aria-label="Your reports">
-                {items.map((r) => <ReportRow key={r.id} report={r} project={project} highlighted={r.id === reported?.id} />)}
+                {items.map((r) => <ReportRow key={r.id} report={r} project={project} projectId={projectId} highlighted={r.id === reported?.id} />)}
               </ul>
               <LoadMore hasMore={Boolean(reports.hasNextPage)} loading={reports.isFetchingNextPage} onLoadMore={() => void reports.fetchNextPage()} label="More reports" />
             </>
@@ -182,25 +182,38 @@ export function BugProjectPage() {
   );
 }
 
-function ReportRow({ report: r, project, highlighted }: { report: BugReport; project: BugProject | undefined; highlighted: boolean }) {
+function ReportRow({ report: r, project, projectId, highlighted }: { report: BugReport; project: BugProject | undefined; projectId: string; highlighted: boolean }) {
+  const comments = r.commentCount ?? 0;
   const { timezone } = useIdentity();
   return (
     <li className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 ${highlighted ? 'bg-accent-soft/60' : ''}`}>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="shrink-0 font-mono text-xs text-muted">{bugReportLabel(project, r)}</span>
-          <span className="min-w-0 break-words font-medium">{r.title}</span>
+          <Link to={`/bugs/${projectId}/reports/${r.id}`} className="min-w-0 break-words font-medium hover:underline">{r.title}</Link>
         </div>
         <div className="mt-0.5 flex flex-wrap gap-x-2 text-sm text-muted">
           <span className="min-w-0 break-words"><span className="sr-only">Feature: </span>{r.feature}</span>
           <span aria-hidden="true">·</span>
           <span>Submitted <time dateTime={new Date(r.createdAt).toISOString()}>{formatInstant(r.createdAt, timezone, { dateStyle: 'medium', timeStyle: 'short' })}</time></span>
+          <span aria-hidden="true">·</span>
+          {/* The server's current assignee (0.22.0): it changes when the team hands the bug to a developer. */}
+          <span>{r.assigneeName ? `Assigned to ${r.assigneeName}` : 'Not assigned'}</span>
         </div>
+        {r.autoCloseAt ? (
+          <p className="mt-0.5 flex items-center gap-1 text-sm text-muted">
+            <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Closes automatically <time dateTime={new Date(r.autoCloseAt).toISOString()}>{formatInstant(r.autoCloseAt, timezone, { dateStyle: 'medium', timeStyle: 'short' })}</time></span>
+          </p>
+        ) : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <Link to={`/bugs/${projectId}/reports/${r.id}`} className="inline-flex min-h-6 items-center gap-1 rounded text-sm text-muted hover:text-ink" aria-label={`${comments} ${comments === 1 ? 'comment' : 'comments'} on ${bugReportLabel(project, r)}. Open discussion`}>
+          <MessageSquare className="size-3.5" aria-hidden="true" /> <span className="tabular">{comments}</span>
+        </Link>
         {r.hasAttachment ? <Badge><Paperclip aria-hidden="true" /> Evidence attached</Badge> : null}
         <span className="sr-only">Status: </span>
-        <StatusChip state={r.state} />
+        <StatusChip state={r.state} board="bugs" />
       </div>
     </li>
   );

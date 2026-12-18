@@ -18,6 +18,8 @@ The public API uses UUIDs. Integer keys keep joins local and compact. Project-qu
 | 012 | Derive an indexed account domain from the role, prevent role updates across domains and constrain primary specialties by department. Preserve existing IDs, specialties and references. |
 | 013 | Add the marketing department Manager and Web Development specialty. Extend task statuses, retain deleted rows and recover creator IDs from recorded creation events. Preserve existing brand tasks and ownership links. |
 
+Migration 019 adds bug board vocabulary, transitions and an indexed task closure deadline. It preserves event IDs while permitting a null actor for system events. Eligible open reports with no assignee receive their submitter. Earlier In Review work retains its manual review gate and has no retroactive deadline.
+
 The migration runner checks SHA-256 over LF-normalized SQL, validates the recorded prefix and applies pending SQL atomically. An independent SQLite installation lease prevents simultaneous API writers and migrations. Online snapshot uses a separate connection. Immutable upload objects are copied by reference from the snapshot manifest. The upgrade test starts with a populated 001 database, backs it up, migrates both original and restored copies, verifies search and board backfills, and detects an altered migration checksum.
 
 Run npm test for the rehearsal and npm run bench for measured plans. Background maintenance prunes expired sessions, invitation/reset tokens, pending MFA enrollments and idempotency keys in bounded batches. Expired CSV results are unlinked before their job record is removed. Old unreferenced upload files receive a 24-hour grace period. Historical audit, task records and operator backup retention remain owner controlled.

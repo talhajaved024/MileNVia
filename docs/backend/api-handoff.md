@@ -1,4 +1,8 @@
-# API handoff 0.21.1 · Calendar choices
+# API handoff 0.22.1 · Bug workflow and reporter discussion
+
+Working-tree diff against fd7744c. Apply migration 019 and use the generated types. [Claude's implementation and verification guide](claude-bug-workflow.md) covers board and assignment display, scoped comments and replies, timeouts and testing. The original reporter can use reopenBug when BugReport.canReopen is true. This is the only allowed status action in the Bugs workspace. Team comments on reported bugs are shared with their submitting reporter, including existing comments.
+
+## Earlier API handoff 0.21.1 · Calendar choices
 
 Uncommitted working-tree handoff. Migration 018 adds reportRanges (inclusive day counts as string codes) and weekdays (ISO 1 through 7) to GET /api/v1/lookups. See [the themed control instructions for Claude](claude-themed-controls.md). The controls use these options and the existing scoped application APIs.
 

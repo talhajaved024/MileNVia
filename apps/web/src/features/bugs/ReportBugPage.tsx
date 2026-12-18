@@ -112,7 +112,7 @@ export function ReportBugPage() {
   const { projectId = '' } = useParams();
   const { projects, list, project, absent } = useBugProject(projectId);
   const queryClient = useQueryClient();
-  const { id: userId } = useIdentity();
+  const { id: userId, name: userName } = useIdentity();
   const report = useReportBug(projectId);
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -270,6 +270,8 @@ export function ReportBugPage() {
               <Field label="Title" required error={errors.title} hint="A one-line summary of the problem.">
                 {(p) => <Input {...p} ref={refs.title} name="title" autoComplete="off" value={draft.title} onChange={(e) => setField('title', e.target.value)} />}
               </Field>
+              {/* Contract 0.22.0: the server assigns the submitter; the list then shows whoever the team hands it to. */}
+              <p className="text-sm text-muted"><span className="font-medium text-ink">Assignee: {userName}.</span> A new report is assigned to you. The project team can hand it to a developer, and your report list shows who has it.</p>
             </div>
           </Panel>
 

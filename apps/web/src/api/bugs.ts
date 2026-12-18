@@ -87,3 +87,67 @@ export function useReportBug(projectId: string) {
     },
   });
 }
+
+// ---- Shared discussion (contract 0.22.0) ------------------------------------------------------------------------
+export const BUG_COMMENTS_PAGE = 25;
+
+/**
+ * The discussion of one of the reporter's own reports, oldest first. These are the task's own comments, shared with
+ * the project team. Reporters have no live stream, so the thread refetches on focus and from its Refresh button.
+ */
+export function useBugComments(projectId: string, reportId: string, enabled = true) {
+  const { id: userId } = useIdentity();
+  return useInfiniteQuery({
+    queryKey: qk.bugs.comments(userId, projectId, reportId),
+    queryFn: ({ pageParam, signal }) =>
+      api.get('/bugs/projects/{project}/reports/{report}/comments', { path: { project: projectId, report: reportId }, query: { limit: BUG_COMMENTS_PAGE, cursor: pageParam }, signal }),
+    initialPageParam: first,
+    getNextPageParam: next,
+    enabled: enabled && projectId !== '' && reportId !== '',
+    ...FOCUS,
+  });
+}
+
+/**
+ * `commentOnBug`: a comment or a reply (`parentId`). Never retried automatically; the caller keeps the same
+ * Idempotency-Key when the person resubmits the same text, so the server replays instead of posting twice.
+ */
+export function useCommentOnBug(projectId: string, reportId: string) {
+  const queryClient = useQueryClient();
+  const { id: userId } = useIdentity();
+  return useMutation({
+    mutationFn: ({ idempotencyKey, ...body }: { body: string; parentId?: string; idempotencyKey: string }) =>
+      api.post('/bugs/projects/{project}/reports/{report}/comments', { path: { project: projectId, report: reportId }, body, idempotencyKey }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.bugs.reports(userId, projectId) });
+      return queryClient.invalidateQueries({ queryKey: qk.bugs.comments(userId, projectId, reportId) });
+    },
+    onError: (error) => {
+      if (isLostMembership(error)) void queryClient.invalidateQueries({ queryKey: qk.bugs.reports(userId, projectId) });
+    },
+  });
+}
+
+/**
+ * `reopenBug` (contract 0.22.1): the submitter sends a resolved or closed report back to In Progress with a reason,
+ * which the server also posts to the shared discussion. Offered only with `BugReport.canReopen`. The committed report
+ * replaces the cached one; a conflict (someone changed or closed it meanwhile) refetches the list.
+ */
+export function useReopenBug(projectId: string, reportId: string) {
+  const queryClient = useQueryClient();
+  const { id: userId } = useIdentity();
+  return useMutation({
+    mutationFn: (body: { expectedVersion: number; reason: string }) =>
+      api.post('/bugs/projects/{project}/reports/{report}/reopen', { path: { project: projectId, report: reportId }, body }),
+    onSuccess: (report: BugReport) => {
+      queryClient.setQueryData<InfiniteData<BugReportPage>>(qk.bugs.reports(userId, projectId), (data) =>
+        data ? { ...data, pages: data.pages.map((p) => ({ ...p, items: p.items.map((r) => (r.id === report.id ? report : r)) })) } : data,
+      );
+      void queryClient.invalidateQueries({ queryKey: qk.bugs.reports(userId, projectId) });
+      return queryClient.invalidateQueries({ queryKey: qk.bugs.comments(userId, projectId, reportId) });
+    },
+    onError: (error) => {
+      if (isApiError(error, 'conflict') || isLostMembership(error)) void queryClient.invalidateQueries({ queryKey: qk.bugs.reports(userId, projectId) });
+    },
+  });
+}

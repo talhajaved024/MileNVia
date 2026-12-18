@@ -2,7 +2,7 @@
  * Query-key factory. Keys include every input that changes the result (scope, filters, cursor), so
  * caches never bleed across projects or views. The whole cache is cleared on login/logout (identity scope).
  */
-import type { AccountDomain, MarketingPeoplePurpose, MemberPurpose, TaskSort, TaskState } from './contract';
+import type { AccountDomain, MarketingPeoplePurpose, MemberPurpose, TaskBoard, TaskSort, TaskState } from './contract';
 
 export interface MyWorkFilters {
   dueFrom?: string;
@@ -17,6 +17,8 @@ export interface TaskFilters {
   assigneeId?: string;
   sprintId?: string;
   columnId?: string;
+  /** Contract 0.22.0: `tasks` or `bugs`; omitted = the combined list. */
+  board?: TaskBoard;
   dueFrom?: string;
   dueTo?: string;
   q?: string;
@@ -103,6 +105,8 @@ export const qk = {
     /** Prefix of every project's submissions. */
     allReports: (userId: string) => ['bugs', userId, 'reports'] as const,
     reports: (userId: string, projectId: string) => ['bugs', userId, 'reports', projectId] as const,
+    /** Shared discussion of one of the reporter's own reports (contract 0.22.0). */
+    comments: (userId: string, projectId: string, reportId: string) => ['bugs', userId, 'comments', projectId, reportId] as const,
   },
   marketing: {
     all: (userId: string) => ['marketing', userId] as const,

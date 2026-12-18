@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Ban, CheckCircle2, Circle, CircleDashed, CircleDot, CirclePause, Eye, type LucideIcon, Minus, OctagonAlert, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { AccountDomain, MarketingPriority, MarketingStatus, Role, Specialty, TaskState } from '@/api/contract';
-import { useCatalog } from '@/api/lookups';
+import type { AccountDomain, MarketingPriority, MarketingStatus, Role, Specialty, TaskBoard, TaskState } from '@/api/contract';
+import { stateGroup, useCatalog } from '@/api/lookups';
 import { cn } from '@/lib/cn';
 
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
@@ -42,13 +42,14 @@ export const STATE_LOOK: Partial<Record<TaskState, Look>> = {
 };
 export const stateLook = (state: string): Look => STATE_LOOK[state as TaskState] ?? NEUTRAL;
 
-export function StatusChip({ state, className }: { state: TaskState; className?: string }) {
+/** `board`: the task's own board, so a bug reads Resolved and Closed where a task reads In Review and Done (0.22.0). */
+export function StatusChip({ state, board, className }: { state: TaskState; board?: TaskBoard; className?: string }) {
   const catalog = useCatalog();
   const { icon: Icon, tone } = stateLook(state);
   return (
     <Badge tone={tone} className={className}>
       <Icon aria-hidden="true" />
-      {catalog.label('taskStates', state)}
+      {catalog.label(stateGroup(board), state)}
     </Badge>
   );
 }

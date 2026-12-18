@@ -265,7 +265,14 @@ test("six standard software roles exercise each authenticated software operation
       }
       total++;
     }
-    for (const op of ["bugProjects", "myBugReports", "reportBug"])
+    for (const op of [
+      "bugProjects",
+      "myBugReports",
+      "reportBug",
+      "bugComments",
+      "commentOnBug",
+      "reopenBug",
+    ])
       check(op, false, P);
     for (const op of [
       "me",

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCatalog } from '@/api/lookups';
+import { useCatalog, stateGroup } from '@/api/lookups';
 import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Task } from '@/api/contract';
@@ -60,7 +60,7 @@ function TaskChip({ task, projectKey, today, href }: { task: Task; projectKey: s
       )}
     >
       <Icon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="sr-only">{projectKey}-{task.number}, {catalog.label('taskStates', task.state)}{overdue ? ', overdue' : ''}: </span>
+      <span className="sr-only">{projectKey}-{task.number}, {catalog.label(stateGroup(task.board), task.state)}{overdue ? ', overdue' : ''}: </span>
       <span className="truncate">{task.title}</span>
     </Link>
   );
@@ -243,7 +243,7 @@ export function ProjectTimeline() {
                     <Link
                       to={href(t.id)}
                       preventScrollReset
-                      aria-label={`${project.key}-${t.number} ${t.title}, ${dates}, ${catalog.label('taskStates', t.state)}${overdue ? ', overdue' : ''}`}
+                      aria-label={`${project.key}-${t.number} ${t.title}, ${dates}, ${catalog.label(stateGroup(t.board), t.state)}${overdue ? ', overdue' : ''}`}
                       className={cn(
                         'absolute top-1.5 flex h-6 items-center overflow-hidden rounded-md border px-2 text-xs font-medium hover:shadow-md',
                         overdue ? 'border-danger/50 bg-danger-soft text-danger' : done ? 'border-success/40 bg-success-soft text-ink' : 'border-accent/40 bg-accent-soft text-accent-soft-ink',

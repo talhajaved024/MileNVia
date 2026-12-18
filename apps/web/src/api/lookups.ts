@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
 import { useIdentity } from '@/auth/session';
 import { api } from './client';
-import type { AccountDomain, Lookups, Role, Specialty } from './contract';
+import type { AccountDomain, Lookups, Role, Specialty, TaskBoard } from './contract';
 import { qk } from './query-keys';
 
 /*
@@ -39,8 +39,17 @@ export type LabelGroup =
   | 'densities'
   | 'labelColors'
   | 'reportRanges'
-  | 'weekdays';
-/** A group's options; `reportRanges` and `weekdays` (0.21.1) are optional and read as empty when a server omits them. */
+  | 'weekdays'
+  | 'bugStates'
+  | 'boards';
+/**
+ * The state vocabulary of a board (contract 0.22.0): bugs have their own labels and order (`review` reads Resolved,
+ * `done` reads Closed, no cancellation); everything else uses the ordinary task states.
+ */
+export type StateGroup = 'taskStates' | 'bugStates';
+export const stateGroup = (board: TaskBoard | undefined): StateGroup => (board === 'bugs' ? 'bugStates' : 'taskStates');
+
+/** A group's options; `reportRanges`, `weekdays` (0.21.1), `bugStates` and `boards` (0.22.0) are optional and read as empty when a server omits them. */
 type GroupOptions<G extends LabelGroup> = NonNullable<Lookups[G]>;
 type CodeOf<G extends LabelGroup> = GroupOptions<G>[number]['code'];
 

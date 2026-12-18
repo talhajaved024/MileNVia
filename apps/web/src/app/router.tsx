@@ -87,6 +87,8 @@ export const routes: RouteObject[] = [
                 children: [
                   { index: true, lazy: async () => ({ Component: (await import('@/features/bugs/BugsPages')).BugProjectPage }) },
                   { path: 'new', handle: crumb('New report'), lazy: async () => ({ Component: (await import('@/features/bugs/ReportBugPage')).ReportBugPage }) },
+                  // Contract 0.22.0: one own report with its shared discussion.
+                  { path: 'reports/:reportId', handle: crumb('Report'), lazy: async () => ({ Component: (await import('@/features/bugs/BugReportPage')).BugReportPage }) },
                 ],
               },
             ],
