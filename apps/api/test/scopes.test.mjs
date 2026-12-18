@@ -84,14 +84,26 @@ test("nonmembers have no access to project and task operations; denials leave do
         "senior",
         "junior",
         "trainee",
+        "bug_reporter",
       ]) {
-        const r = await app.inject({ ...shared, headers: headers[role] });
+        const bugOnly = template.startsWith("/bugs/");
+        const wrongWorkspace = bugOnly !== (role === "bug_reporter");
+        const r = await app.inject({
+          ...shared,
+          headers:
+            op.operationId === "reportBug"
+              ? { ...headers[role], "idempotency-key": randomUUID() }
+              : headers[role],
+        });
         assert.equal(
           r.statusCode,
-          404,
+          wrongWorkspace ? 403 : 404,
           role + " " + op.operationId + " " + r.body,
         );
-        assert.equal(r.json().error.code, "NOT_FOUND");
+        assert.equal(
+          r.json().error.code,
+          wrongWorkspace ? "FORBIDDEN" : "NOT_FOUND",
+        );
         cases++;
       }
     }
@@ -113,6 +125,7 @@ test("nonmembers have no access to project and task operations; denials leave do
         "senior",
         "junior",
         "trainee",
+        "bug_reporter",
       ]) {
         const res = await app.inject({
           method,

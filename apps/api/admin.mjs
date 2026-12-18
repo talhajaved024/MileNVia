@@ -103,7 +103,11 @@ export function admin({
       const domain = roleDomain(body.role);
       if (body.domain && domain !== body.domain)
         fail(400, "DOMAIN_ROLE_MISMATCH");
-      if (body.specialty && !specialties[domain].includes(body.specialty))
+      if (
+        body.specialty &&
+        (body.role === "bug_reporter" ||
+          !specialties[domain].includes(body.specialty))
+      )
         fail(400, "INVALID_SPECIALTY");
       const id = randomUUID();
       const row = sql(
@@ -166,7 +170,11 @@ export function admin({
       );
     }
     if (op === "changeSpecialty") {
-      if (body.specialty && !specialties[u.domain].includes(body.specialty))
+      if (
+        body.specialty &&
+        (u.role === "bug_reporter" ||
+          !specialties[u.domain].includes(body.specialty))
+      )
         fail(400, "INVALID_SPECIALTY");
       sql(
         "UPDATE users SET specialty=?,version=version+1,updated_at=? WHERE id=?",
@@ -178,6 +186,15 @@ export function admin({
     }
     if (op === "changeRole" && roleDomain(body.role) !== u.domain)
       fail(409, "DOMAIN_ROLE_LOCKED");
+    if (
+      op === "changeRole" &&
+      body.role !== u.role &&
+      [body.role, u.role].includes("bug_reporter") &&
+      sql(
+        "SELECT 1 FROM project_members m JOIN projects p ON p.id=m.project_id WHERE m.user_id=? AND m.removed_at IS NULL AND p.archived=0",
+      ).get(u.id)
+    )
+      fail(409, "REMOVE_MEMBERSHIP_FIRST");
     if (!u.active) {
       if (
         op !== "deactivate" ||
@@ -216,8 +233,14 @@ export function admin({
     )
       fail(409, "REASSIGN_FIRST");
     sql(
-      "UPDATE users SET role=?,active=?,version=version+1,updated_at=? WHERE id=?",
-    ).run(body.role ?? u.role, Number(op !== "deactivate"), now, u.id);
+      "UPDATE users SET role=?,specialty=CASE WHEN ?='bug_reporter' THEN NULL ELSE specialty END,active=?,version=version+1,updated_at=? WHERE id=?",
+    ).run(
+      body.role ?? u.role,
+      body.role ?? u.role,
+      Number(op !== "deactivate"),
+      now,
+      u.id,
+    );
     sql("DELETE FROM active_timers WHERE user_id=?").run(u.id);
     sql("DELETE FROM sessions WHERE user_id=?").run(u.id);
     sql("DELETE FROM auth_tokens WHERE user_id=?").run(u.id);

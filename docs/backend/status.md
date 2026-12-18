@@ -1,6 +1,22 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-11. The backend lives in `apps/api`. Shared contract 0.19.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-18. The backend lives in `apps/api`. Shared contract 0.20.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## BE-BUG-01 and sign-in handoff · 2026-12-18
+
+Local branch backend/bug-reporter, contract 0.20.0 at fd9b73e, migration 016. [Claude handoff](claude-bugs-and-totp.md) covers the Bugs-only experience and six-digit TOTP auto-submit. No frontend edits or production changes.
+
+- PASS. npm run contracts:check, npm run typecheck and npm test (30/30 with CLI subprocesses enabled). Covered invitation, membership, restricted APIs, two reporters, removal, attachment size boundaries, malformed images, retries, protected downloads and populated upgrade. The scope test now distinguishes forbidden workspaces from inaccessible memberships. The password test reuses its bystander session to stay inside the unchanged login limit.
+- PASS. Local npm run bench with BENCH_SECONDS=60 and 50 manager sessions, no workload errors, integrity OK, one throttled setup login retried. Write p95 19.647 ms. This exercises the standard software workload. Reporter load and the full 15-minute target-host run remain unmeasured.
+- PASS. Prettier on changed backend files. FAIL. npm run lint reports existing formatting in invite-mail.mjs, operator.mjs, worker.mjs and the forgot-password, invite-mail, mfa-reset and production test files.
+- FAIL. npm run typecheck --workspace @pm/web reports missing bug_reporter in the exhaustive role list and both badge maps. Claude owns these changes and both UI workflows.
+- NOT RUN. Staging migration through the deployment tooling, proxy limits on the host, web build and authorized browser checks for this branch. Integration and release remain blocked on frontend work, passing gates and human review.
+
+## Baseline review on 2026-12-18 at `f8742b9`
+
+- PASS. `npm run contracts:check` and backend `npm run typecheck` on Node 26.13.0. All 28 tests passed with `npm test` outside the sandbox after two CLI tests encountered `spawn EPERM` inside it.
+- PASS. Local `npm run bench` with `BENCH_SECONDS=60` and 50 software manager sessions. 21,416 reads and 5,351 writes with p95 of 19.503 ms and 21.423 ms respectively. One setup login was throttled and retried. Zero workload errors and clean database integrity.
+- NOT RUN in this review. Full 15-minute target-host benchmark and browser integration. Release requires authorized browser evidence and human review.
 
 ## People directory presence (contract 0.19.0)
 

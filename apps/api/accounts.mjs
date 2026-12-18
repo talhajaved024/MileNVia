@@ -8,6 +8,7 @@ export const roles = [
   "senior",
   "junior",
   "trainee",
+  "bug_reporter",
   "marketing_department_manager",
   "marketing_manager",
   "marketing_contributor",

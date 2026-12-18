@@ -157,7 +157,7 @@ test("SQLite, six role workflow, rejection, contention, recovery and revocation"
   );
   const taskPath = "/tasks/" + task.id;
   for (const role of Object.keys(h)) {
-    if (role.startsWith("marketing_")) {
+    if (role.startsWith("marketing_") || role === "bug_reporter") {
       await api(role, "GET", root, undefined, 403);
       continue;
     }

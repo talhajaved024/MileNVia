@@ -1,4 +1,12 @@
-# API handoff 0.19.0
+# API handoff 0.20.0
+
+Local contract commit `fd9b73e` on `backend/bug-reporter`. Use migration 016, the updated lockfile and [Claude's Bugs and sign-in instructions](claude-bugs-and-totp.md). The fixture is `packages/contracts/fixtures/bug-report.json`.
+
+The software role `bug_reporter` has null specialty. It receives `canReportBugs: true` and neither standard workspace. Only the CEO or owning manager can grant membership. GET /api/v1/bugs/projects returns current non-archived memberships. GET /api/v1/bugs/projects/{project}/reports returns the actor's own non-archived submissions. POST on that same path requires multipart feature, title, description, optional file, session, CSRF and a UUID Idempotency-Key. The transaction creates a backlog bug, evidence metadata, owner notification, task history and audit. Inaccessible memberships give 404 and a wrong workspace gives 403. Never expose internal task details to the reporter.
+
+Sign-in keeps the existing challenge, replay checks and recovery-code contract. The six-box auto-submit interaction belongs to Claude. Both UI changes require real-browser evidence.
+
+## Earlier API handoff 0.19.0
 
 Contract `4133e98` adds the optional boolean `User.online` to CEO directory and user-action responses. Department accounts are online while their current valid session has contacted the server in the previous two minutes, including authenticated live-stream checks. Logout and session revocation invalidate presence immediately. CEO rows omit the field. Presence is ephemeral, with no activity history or database migration. The open department list refreshes every 30 seconds; these reads do not renew the CEO session's idle deadline.
 

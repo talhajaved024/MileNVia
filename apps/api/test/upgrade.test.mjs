@@ -156,3 +156,39 @@ test("single-session migration keeps the latest live login per account", () => {
     db.close();
   }
 });
+
+test("016 retains account sessions, specialties and legacy attachments", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const dir = new URL("../../../db/migrations/", import.meta.url);
+    db.exec("PRAGMA foreign_keys=ON");
+    for (const name of readdirSync(dir)
+      .sort()
+      .filter((n) => n < "016"))
+      db.exec(readFileSync(new URL(name, dir), "utf8"));
+    db.exec(
+      "INSERT INTO users(public_id,email,name,role,password_hash,updated_at,specialty) VALUES('mgr','a@example.test','Manager','manager','fixture',1,'frontend'); INSERT INTO sessions VALUES('session',1,1,2); INSERT INTO projects(public_id,key,name,owner_id,updated_at) VALUES('app','APP','Application',1,1); INSERT INTO project_members(project_id,user_id) VALUES(1,1); INSERT INTO tasks(public_id,project_id,number,title,reporter_id,updated_at) VALUES('bug',1,1,'Existing',1,1); INSERT INTO attachments VALUES(1,'file',1,1,'key','file.txt',10,'digest',1)",
+    );
+    db.exec("BEGIN");
+    db.exec(readFileSync(new URL("016-bug-reporters.sql", dir), "utf8"));
+    db.exec("COMMIT");
+    assert.deepEqual(
+      {
+        ...db
+          .prepare(
+            "SELECT u.specialty,s.token_hash,a.content_type,a.object_key FROM attachments a JOIN users u ON a.uploaded_by=u.id JOIN sessions s ON s.user_id=u.id",
+          )
+          .get(),
+      },
+      {
+        specialty: "frontend",
+        token_hash: "session",
+        content_type: "text/plain",
+        object_key: "key",
+      },
+    );
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
+});

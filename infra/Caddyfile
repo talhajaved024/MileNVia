@@ -19,7 +19,12 @@
   -Server
  }
  handle /api/* {
-  request_body {
+  @bugReport path /api/v1/bugs/projects/*/reports
+  @otherApi not path /api/v1/bugs/projects/*/reports
+  request_body @bugReport {
+   max_size 5100KB
+  }
+  request_body @otherApi {
    max_size 1100KB
   }
   reverse_proxy api:3001 {

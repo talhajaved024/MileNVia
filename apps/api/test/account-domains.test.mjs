@@ -51,7 +51,7 @@ test("People tabs, invites, specialties and immutable account domains over HTTP"
     "video_editing",
   );
   for (const [domain, count] of [
-    ["software", 5],
+    ["software", 6],
     ["marketing", 4],
     ["organization", 1],
   ]) {

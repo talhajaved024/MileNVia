@@ -13,6 +13,7 @@ const writeOperations = new Set(
 );
 import { mayManage, mayWork, mayAssign, mayReview } from "./policy.ts";
 import { moveTask, readFlow, configureFlow } from "./workflow.mjs";
+import { bugWorkspace } from "./bugs.mjs";
 import { extras } from "./resources.mjs";
 import { admin } from "./admin.mjs";
 import { taskAnalytics } from "./analytics.mjs";
@@ -267,7 +268,9 @@ export function domain(db, secret) {
         specialty: actor.specialty,
         timezone: actor.timezone,
         canManageUsers: ceo,
-        canAccessSoftware: !isMarketingRole(actor.role),
+        canAccessSoftware:
+          !isMarketingRole(actor.role) && actor.role !== "bug_reporter",
+        canReportBugs: actor.role === "bug_reporter",
         canOverseeMarketing:
           ceo || actor.role === "marketing_department_manager",
         canAccessMarketing: ceo || isMarketingRole(actor.role),
@@ -281,6 +284,29 @@ export function domain(db, secret) {
         sessionInstance: mac(secret, "instance:" + session),
         csrfToken: mac(secret, "session:" + session),
       };
+    if (
+      ["bugProjects", "myBugReports", "reportBug", "checkBugProject"].includes(
+        op,
+      )
+    ) {
+      if (actor.role !== "bug_reporter") fail(403, "FORBIDDEN");
+      return bugWorkspace({
+        op,
+        actor,
+        ctx,
+        sql,
+        one,
+        page,
+        event,
+        audit,
+        now,
+      });
+    }
+    if (
+      actor.role === "bug_reporter" &&
+      !["logout", "preferences", "updatePreferences"].includes(op)
+    )
+      fail(403, "FORBIDDEN");
     if (op.startsWith("marketing"))
       return marketing({
         bindings,
@@ -564,7 +590,7 @@ export function domain(db, secret) {
     }
     function member(p, id) {
       return one(
-        "SELECT u.id,u.role FROM users u JOIN project_members m ON m.user_id=u.id WHERE m.project_id=$pid AND u.public_id=$uid AND u.active=1 AND m.removed_at IS NULL AND (u.role<>'team_lead' OR u.id=(SELECT team_lead_id FROM projects WHERE id=$pid))",
+        "SELECT u.id,u.role FROM users u JOIN project_members m ON m.user_id=u.id WHERE m.project_id=$pid AND u.public_id=$uid AND u.active=1 AND m.removed_at IS NULL AND u.role<>'bug_reporter' AND (u.role<>'team_lead' OR u.id=(SELECT team_lead_id FROM projects WHERE id=$pid))",
         { pid: p.id, uid: id },
       );
     }
@@ -678,7 +704,9 @@ export function domain(db, secret) {
       if (!ceo && !manager && (!lead || selectingLead)) fail(403, "FORBIDDEN");
       const candidates = selectingLead
         ? "u.role='team_lead'"
-        : "u.role IN ('senior','junior','trainee') AND NOT EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=$pid AND m.user_id=u.id AND m.removed_at IS NULL)";
+        : "u.role IN ('senior','junior','trainee','bug_reporter')" +
+          (lead ? " AND u.role<>'bug_reporter'" : "") +
+          " AND NOT EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=$pid AND m.user_id=u.id AND m.removed_at IS NULL)";
       return page(
         "SELECT u.id,u.public_id,u.name,u.role,u.specialty," +
           otherAssignments +
@@ -710,7 +738,7 @@ export function domain(db, secret) {
     }
     if (op === "capacity") {
       const q =
-        "SELECT u.id,u.public_id,u.name,m.capacity_minutes,coalesce((SELECT sum(pl.estimate_minutes) FROM tasks t JOIN task_plans pl ON pl.task_id=t.id WHERE t.assignee_id=u.id AND t.project_id=m.project_id AND t.archived_at IS NULL AND t.state NOT IN (\'done\',\'cancelled\')),0) minutes FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$pid AND m.removed_at IS NULL AND u.active=1" +
+        "SELECT u.id,u.public_id,u.name,m.capacity_minutes,coalesce((SELECT sum(pl.estimate_minutes) FROM tasks t JOIN task_plans pl ON pl.task_id=t.id WHERE t.assignee_id=u.id AND t.project_id=m.project_id AND t.archived_at IS NULL AND t.state NOT IN (\'done\',\'cancelled\')),0) minutes FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=$pid AND m.removed_at IS NULL AND u.active=1 AND u.role<>'bug_reporter'" +
         (!ceo && !manager && !lead && !senior ? " AND u.id=$actor" : "");
       return page(q, "u.id", { pid: p.id }, (r) => ({
         userId: r.public_id,
@@ -1130,7 +1158,11 @@ export function domain(db, secret) {
           }
           sql(
             "INSERT INTO project_members(project_id,user_id,capacity_minutes) VALUES(?,?,?) ON CONFLICT(project_id,user_id) DO UPDATE SET removed_at=NULL,capacity_minutes=excluded.capacity_minutes",
-          ).run(p.id, u.id, body.capacityMinutes ?? 2400);
+          ).run(
+            p.id,
+            u.id,
+            u.role === "bug_reporter" ? 0 : (body.capacityMinutes ?? 2400),
+          );
         }
         if (op === "removeMember") {
           const u = one(

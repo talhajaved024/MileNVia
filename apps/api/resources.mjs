@@ -27,13 +27,13 @@ export function extras(c) {
     bindings,
   } = c;
   const att =
-    "SELECT a.id,a.public_id,a.original_name,a.size_bytes,a.sha256,a.object_key FROM attachments a WHERE a.task_id=$tid";
+    "SELECT a.id,a.public_id,a.original_name,a.size_bytes,a.sha256,a.content_type,a.object_key FROM attachments a WHERE a.task_id=$tid";
   const attachment = (r) => ({
     id: r.public_id,
     name: r.original_name,
     size: r.size_bytes,
     sha256: r.sha256,
-    contentType: "text/plain",
+    contentType: r.content_type,
     scanState: "clean",
   });
   if (op === "attachments") return page(att, "a.id", { tid: t.id }, attachment);
@@ -50,12 +50,7 @@ export function extras(c) {
     if (!work(t)) fail(403, "FORBIDDEN");
     return transaction(db, () => {
       const { key, name, size, digest } = ctx.file;
-      const { bytes: quota, mine } = sql(
-        "SELECT coalesce(sum(size_bytes),0) bytes,coalesce(sum(size_bytes) FILTER(WHERE uploaded_by=?),0) mine FROM attachments",
-      ).get(actor.id);
-      // 1 GiB in all, and at most a quarter of it per person, so one account cannot fill the store for everyone.
-      if (quota + size > 1073741824 || mine + size > 268435456)
-        fail(413, "STORAGE_LIMIT");
+      checkStorage(sql, actor.id, size);
       const id = randomUUID();
       sql(
         "INSERT INTO attachments(public_id,task_id,uploaded_by,object_key,original_name,size_bytes,sha256,created_at) VALUES(?,?,?,?,?,?,?,?)",
@@ -228,4 +223,13 @@ export function extras(c) {
     return { baselineMinutes, points };
   }
   fail(404, "NOT_FOUND");
+}
+
+export function checkStorage(sql, userId, size) {
+  const { bytes: quota, mine } = sql(
+    "SELECT coalesce(sum(size_bytes),0) bytes,coalesce(sum(size_bytes) FILTER(WHERE uploaded_by=?),0) mine FROM attachments",
+  ).get(userId);
+  // 1 GiB in all, and at most a quarter of it per person, so one account cannot fill the store for everyone.
+  if (quota + size > 1073741824 || mine + size > 268435456)
+    fail(413, "STORAGE_LIMIT");
 }

@@ -10,7 +10,7 @@ import { domain } from "../domain.mjs";
 import { hash, token } from "../security.ts";
 import { seal, unseal, totp } from "../mfa.ts";
 
-test("all six software roles exercise each authenticated software operation at its domain policy boundary", async (t) => {
+test("six standard software roles exercise each authenticated software operation at its domain policy boundary", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pm-matrix-")),
     db = database(join(dir, "test.sqlite"), true);
   t.after(() => {
@@ -19,7 +19,9 @@ test("all six software roles exercise each authenticated software operation at i
   });
   db.function("pm_today", (_zone) => new Date().toISOString().slice(0, 10));
   const accounts = await seed(db),
-    roles = Object.keys(accounts).filter((r) => !r.startsWith("marketing_")),
+    roles = Object.keys(accounts).filter(
+      (r) => !r.startsWith("marketing_") && r !== "bug_reporter",
+    ),
     sessions = {},
     secret = token(),
     execute = domain(db, secret);
@@ -58,7 +60,12 @@ test("all six software roles exercise each authenticated software operation at i
   for (const role of ["manager", "ceo"]) {
     assert.deepEqual(
       act(role, "memberCandidates", P).items.map((candidate) => candidate.id),
-      [accounts.senior.id, accounts.junior.id, accounts.trainee.id],
+      [
+        accounts.senior.id,
+        accounts.junior.id,
+        accounts.trainee.id,
+        accounts.bug_reporter.id,
+      ],
     );
     assert.deepEqual(
       act(role, "memberCandidates", P, {}, { query: { q: "ceo" } }).items,
@@ -258,6 +265,8 @@ test("all six software roles exercise each authenticated software operation at i
       }
       total++;
     }
+    for (const op of ["bugProjects", "myBugReports", "reportBug"])
+      check(op, false, P);
     for (const op of [
       "me",
       "preferences",

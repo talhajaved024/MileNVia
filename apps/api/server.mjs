@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, access, unlink } from "node:fs/promises";
+import { receiveBug } from "./bug-upload.mjs";
 import { receive, readObject } from "./files.mjs";
 import { gmailAccountLinkSender } from "./invite-mail.mjs";
 import { startJobs } from "./jobs.mjs";
@@ -312,7 +313,12 @@ export async function build({
               )
             )
               fail(403, "BAD_CSRF");
-            if (id !== "upload" && !body && req.body !== undefined)
+            if (
+              id !== "upload" &&
+              id !== "reportBug" &&
+              !body &&
+              req.body !== undefined
+            )
               fail(400, "INVALID_REQUEST");
           }
           if (id === "forgotPassword") {
@@ -402,7 +408,7 @@ export async function build({
             session,
             params: req.params,
             query: req.query,
-            body: id === "upload" ? undefined : req.body,
+            body: id === "upload" || id === "reportBug" ? undefined : req.body,
             requestId: req.id,
           };
           if (
@@ -492,8 +498,18 @@ export async function build({
               hashing--;
             }
           }
-          if (id === "upload") {
-            await db.call("task", { session, params: req.params });
+          if (id === "upload" || id === "reportBug") {
+            const isBug = id === "reportBug";
+            const key = req.headers["idempotency-key"];
+            if (
+              isBug &&
+              !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key ?? "")
+            )
+              fail(400, "INVALID_KEY");
+            await db.call(isBug ? "checkBugProject" : "task", {
+              session,
+              params: req.params,
+            });
             if (
               !req.headers["content-type"]?.startsWith("multipart/form-data;")
             )
@@ -502,6 +518,27 @@ export async function build({
             if (uploadsInFlight >= 4) fail(429, "LIMIT");
             uploadsInFlight++;
             try {
+              if (isBug) {
+                const submission = await receiveBug(
+                  req.body,
+                  req.headers,
+                  uploads,
+                  operation.requestBody.content["multipart/form-data"].schema,
+                );
+                let stored = false;
+                try {
+                  const result = await db.call(id, {
+                    ...base,
+                    ...submission,
+                    key,
+                  });
+                  stored = !result.replayed;
+                  return result.report;
+                } finally {
+                  if (!stored && submission.file)
+                    await unlink(join(uploads, submission.file.key));
+                }
+              }
               const file = await receive(req.body, req.headers, uploads);
               try {
                 return await db.call("upload", { ...base, file });

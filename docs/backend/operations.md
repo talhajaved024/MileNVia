@@ -68,3 +68,7 @@ To rotate SESSION_SECRET, first verify a backup and retain its original secret i
 Run `node scripts/compose-smoke.mjs` on a Linux Docker host to rehearse production Compose startup, trusted localhost TLS, SPA asset delivery, proxy security headers, authenticated API access and persistence across restart with temporary volumes. The local Compose configuration validated and the native production API restart drill passed. Live container execution requires a reachable Docker daemon.
 
 No host deployment was performed. TLS issuance, restart persistence in Docker, rotated/encrypted off-host copies and measured RPO/RTO on the intended Linux host remain release gates.
+
+## Bug Reporter rollout (contract 0.20.0)
+
+Before a human-approved rollout, back up SQLite and uploads together, verify the backup and allow space for the accounts and attachment metadata rebuild in migration 016. Install the pinned Sharp package including its optional platform binaries in the API image. Use the updated Caddyfile and apply the matching host Nginx configuration from infra/hostinger/pm.nginx.conf after configuration checks. The larger request envelope applies only to report paths. Verify a real multipart submission over 1 MiB through both proxies in staging and verify a protected download. The API always rejects files of 5,000,000 bytes or more. Text snippets are UTF-8 downloads. Raster images are decoded and re-encoded without source metadata. Format validation is not an antivirus scan. Roll back using the matching pre-upgrade backup and previous images.

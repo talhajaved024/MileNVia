@@ -24,7 +24,9 @@ test("password changes require the current password, revoke the caller's session
   const identities = (headers) =>
     app.inject({ url: "/api/v1/auth/me", headers });
   for (const account of Object.values(accounts)) {
-    const other = await login(app, account),
+    // Reuse the manager session so ten roles stay within the 40-login IP budget.
+    const other =
+        account === accounts.manager ? bystander : await login(app, account),
       headers = await login(app, account);
     const payload = {
       currentPassword: account.password,

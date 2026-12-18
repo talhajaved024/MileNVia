@@ -34,7 +34,7 @@ test(
     });
     await promisify(execFile)(process.execPath, [cli, "--seed-only"], { env });
     const accounts = JSON.parse(await readFile(env.PM_E2E_CREDENTIALS, "utf8"));
-    assert.equal(Object.keys(accounts).length, 9);
+    assert.equal(Object.keys(accounts).length, 10);
     child = spawn(process.execPath, [cli], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
