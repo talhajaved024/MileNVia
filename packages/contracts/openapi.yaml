@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Management API",
-    "version": "0.20.0",
+    "version": "0.21.1",
     "description": "Each successful login replaces earlier sessions for the same account. A replaced session receives HTTP 401 SESSION_REPLACED. Cookie-sharing tabs can bind protected requests to the sessionInstance from login or initial bootstrap."
   },
   "servers": [
@@ -7981,6 +7981,44 @@
         },
         "description": "Bug Reporter only. Creates an unassigned backlog bug and optional evidence atomically. Replay the same UUID key and payload for up to 24 hours."
       }
+    },
+    "/lookups": {
+      "get": {
+        "operationId": "lookups",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SessionInstance"
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lookups"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Ordered shared vocabulary for authenticated clients. Role metadata describes candidates only. Always use resource capabilities, membership and allowed transitions for authorization."
+      }
     }
   },
   "components": {
@@ -10776,6 +10814,667 @@
           "items",
           "hasMore",
           "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "Lookups": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "software",
+                    "marketing",
+                    "organization"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "isDepartment": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "isDepartment"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "ceo",
+                    "manager",
+                    "team_lead",
+                    "senior",
+                    "junior",
+                    "trainee",
+                    "bug_reporter",
+                    "marketing_department_manager",
+                    "marketing_manager",
+                    "marketing_contributor"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "domain": {
+                  "$ref": "#/components/schemas/AccountDomain"
+                },
+                "shortLabel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "acceptsSpecialty": {
+                  "type": "boolean"
+                },
+                "canBeReviewer": {
+                  "type": "boolean"
+                },
+                "canBeAssignee": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "domain",
+                "shortLabel",
+                "acceptsSpecialty",
+                "canBeReviewer",
+                "canBeAssignee"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "frontend",
+                    "backend",
+                    "database_administration",
+                    "ui_ux",
+                    "full_stack",
+                    "creative_design",
+                    "video_editing",
+                    "content_marketing",
+                    "paid_media",
+                    "web_development"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "domain": {
+                  "$ref": "#/components/schemas/AccountDomain"
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "domain"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "projectStatuses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "active",
+                    "on_hold",
+                    "completed"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "taskTypes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "task",
+                    "bug",
+                    "story"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "taskStates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "backlog",
+                    "todo",
+                    "active",
+                    "review",
+                    "done",
+                    "cancelled"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "taskPriorities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "urgent",
+                    "high",
+                    "normal",
+                    "low"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "taskSorts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "rank",
+                    "number",
+                    "updated",
+                    "due"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "myWorkSorts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "due",
+                    "updated",
+                    "number"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "myWorkStates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "review",
+                    "active",
+                    "todo",
+                    "backlog",
+                    "done",
+                    "cancelled"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sprintStates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "active",
+                    "closed"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "marketingStatuses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "in_progress",
+                    "in_review",
+                    "blocked",
+                    "on_hold",
+                    "completed",
+                    "cancelled"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "marketingPriorities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "themes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "system",
+                    "light",
+                    "dark"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "densities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "comfortable",
+                    "compact"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "labelColors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^#[a-fA-F0-9]{6}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "bugEvidenceTypes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "image/png",
+                    "image/jpeg",
+                    "text/plain"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "extensions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "extensions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "taskAttachmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "text/plain"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "extensions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "label",
+                "extensions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "timezones": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "bugFeature": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bugTitle": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bugDescription": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bugFileMinBytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bugFileMaxBytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "taskFileMaxBytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "marketingOwners": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "bugFeature",
+              "bugTitle",
+              "bugDescription",
+              "bugFileMinBytes",
+              "bugFileMaxBytes",
+              "taskFileMaxBytes",
+              "marketingOwners"
+            ],
+            "additionalProperties": false
+          },
+          "reportRanges": {
+            "type": "array",
+            "description": "Inclusive number of days ending today in the project timezone.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,2}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "weekdays": {
+            "type": "array",
+            "description": "ISO weekday codes, Monday (1) through Sunday (7).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[1-7]$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "code",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "domains",
+          "roles",
+          "specialties",
+          "projectStatuses",
+          "taskTypes",
+          "taskStates",
+          "taskPriorities",
+          "taskSorts",
+          "myWorkSorts",
+          "myWorkStates",
+          "sprintStates",
+          "marketingStatuses",
+          "marketingPriorities",
+          "themes",
+          "densities",
+          "labelColors",
+          "bugEvidenceTypes",
+          "taskAttachmentTypes",
+          "timezones",
+          "limits"
         ],
         "additionalProperties": false
       }

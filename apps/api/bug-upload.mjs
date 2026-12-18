@@ -1,3 +1,4 @@
+import { BUG_FILE_MAX_BYTES } from "./upload-limits.mjs";
 import busboy from "busboy";
 import sharp from "sharp";
 import { createHash, randomUUID } from "node:crypto";
@@ -7,7 +8,7 @@ import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fail } from "./security.ts";
 
-const limit = 5_000_000;
+const limit = BUG_FILE_MAX_BYTES + 1;
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 async function validate(data, info) {
   const mime = info.mimeType;

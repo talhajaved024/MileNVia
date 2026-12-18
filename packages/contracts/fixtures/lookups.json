@@ -1,0 +1,504 @@
+{
+  "domains": [
+    {
+      "code": "software",
+      "label": "Software Development",
+      "isDepartment": true
+    },
+    {
+      "code": "marketing",
+      "label": "Marketing",
+      "isDepartment": true
+    },
+    {
+      "code": "organization",
+      "label": "Organization",
+      "isDepartment": false
+    }
+  ],
+  "roles": [
+    {
+      "code": "ceo",
+      "label": "CEO",
+      "domain": "organization",
+      "shortLabel": "CEO",
+      "acceptsSpecialty": false,
+      "canBeReviewer": true,
+      "canBeAssignee": true
+    },
+    {
+      "code": "manager",
+      "label": "Manager Development",
+      "domain": "software",
+      "shortLabel": "Manager Development",
+      "acceptsSpecialty": true,
+      "canBeReviewer": true,
+      "canBeAssignee": true
+    },
+    {
+      "code": "team_lead",
+      "label": "Team Lead",
+      "domain": "software",
+      "shortLabel": "Team Lead",
+      "acceptsSpecialty": true,
+      "canBeReviewer": true,
+      "canBeAssignee": true
+    },
+    {
+      "code": "senior",
+      "label": "Senior Developer",
+      "domain": "software",
+      "shortLabel": "Senior Developer",
+      "acceptsSpecialty": true,
+      "canBeReviewer": true,
+      "canBeAssignee": true
+    },
+    {
+      "code": "junior",
+      "label": "Junior Developer",
+      "domain": "software",
+      "shortLabel": "Junior Developer",
+      "acceptsSpecialty": true,
+      "canBeReviewer": false,
+      "canBeAssignee": true
+    },
+    {
+      "code": "trainee",
+      "label": "Trainee",
+      "domain": "software",
+      "shortLabel": "Trainee",
+      "acceptsSpecialty": true,
+      "canBeReviewer": false,
+      "canBeAssignee": true
+    },
+    {
+      "code": "bug_reporter",
+      "label": "Bug Reporter",
+      "domain": "software",
+      "shortLabel": "Bug Reporter",
+      "acceptsSpecialty": false,
+      "canBeReviewer": false,
+      "canBeAssignee": false
+    },
+    {
+      "code": "marketing_department_manager",
+      "label": "Manager (Marketing)",
+      "domain": "marketing",
+      "shortLabel": "Manager",
+      "acceptsSpecialty": true,
+      "canBeReviewer": false,
+      "canBeAssignee": false
+    },
+    {
+      "code": "marketing_manager",
+      "label": "Marketing Manager",
+      "domain": "marketing",
+      "shortLabel": "Marketing Manager",
+      "acceptsSpecialty": true,
+      "canBeReviewer": false,
+      "canBeAssignee": false
+    },
+    {
+      "code": "marketing_contributor",
+      "label": "Marketing Contributor",
+      "domain": "marketing",
+      "shortLabel": "Marketing Contributor",
+      "acceptsSpecialty": true,
+      "canBeReviewer": false,
+      "canBeAssignee": false
+    }
+  ],
+  "specialties": [
+    {
+      "code": "frontend",
+      "label": "Frontend Developer",
+      "domain": "software"
+    },
+    {
+      "code": "backend",
+      "label": "Backend Developer",
+      "domain": "software"
+    },
+    {
+      "code": "database_administration",
+      "label": "Database Administrator",
+      "domain": "software"
+    },
+    {
+      "code": "ui_ux",
+      "label": "UI/UX",
+      "domain": "software"
+    },
+    {
+      "code": "full_stack",
+      "label": "Full Stack Developer",
+      "domain": "software"
+    },
+    {
+      "code": "creative_design",
+      "label": "Creative Design",
+      "domain": "marketing"
+    },
+    {
+      "code": "video_editing",
+      "label": "Video Editing",
+      "domain": "marketing"
+    },
+    {
+      "code": "content_marketing",
+      "label": "Content Marketing",
+      "domain": "marketing"
+    },
+    {
+      "code": "paid_media",
+      "label": "Paid Media",
+      "domain": "marketing"
+    },
+    {
+      "code": "web_development",
+      "label": "Web Development",
+      "domain": "marketing"
+    }
+  ],
+  "projectStatuses": [
+    {
+      "code": "planned",
+      "label": "Planned"
+    },
+    {
+      "code": "active",
+      "label": "Active"
+    },
+    {
+      "code": "on_hold",
+      "label": "On hold"
+    },
+    {
+      "code": "completed",
+      "label": "Completed"
+    }
+  ],
+  "taskTypes": [
+    {
+      "code": "task",
+      "label": "Task"
+    },
+    {
+      "code": "bug",
+      "label": "Bug"
+    },
+    {
+      "code": "story",
+      "label": "Story"
+    }
+  ],
+  "taskStates": [
+    {
+      "code": "backlog",
+      "label": "Backlog"
+    },
+    {
+      "code": "todo",
+      "label": "To Do"
+    },
+    {
+      "code": "active",
+      "label": "In Progress"
+    },
+    {
+      "code": "review",
+      "label": "In Review"
+    },
+    {
+      "code": "done",
+      "label": "Done"
+    },
+    {
+      "code": "cancelled",
+      "label": "Cancelled"
+    }
+  ],
+  "taskPriorities": [
+    {
+      "code": "urgent",
+      "label": "Urgent"
+    },
+    {
+      "code": "high",
+      "label": "High"
+    },
+    {
+      "code": "normal",
+      "label": "Normal"
+    },
+    {
+      "code": "low",
+      "label": "Low"
+    }
+  ],
+  "taskSorts": [
+    {
+      "code": "rank",
+      "label": "Rank"
+    },
+    {
+      "code": "number",
+      "label": "Number"
+    },
+    {
+      "code": "updated",
+      "label": "Recently updated"
+    },
+    {
+      "code": "due",
+      "label": "Due date"
+    }
+  ],
+  "myWorkSorts": [
+    {
+      "code": "due",
+      "label": "Due date"
+    },
+    {
+      "code": "updated",
+      "label": "Recently updated"
+    },
+    {
+      "code": "number",
+      "label": "Number"
+    }
+  ],
+  "myWorkStates": [
+    {
+      "code": "review",
+      "label": "In Review"
+    },
+    {
+      "code": "active",
+      "label": "In Progress"
+    },
+    {
+      "code": "todo",
+      "label": "To Do"
+    },
+    {
+      "code": "backlog",
+      "label": "Backlog"
+    },
+    {
+      "code": "done",
+      "label": "Done"
+    },
+    {
+      "code": "cancelled",
+      "label": "Cancelled"
+    }
+  ],
+  "sprintStates": [
+    {
+      "code": "planned",
+      "label": "Planned"
+    },
+    {
+      "code": "active",
+      "label": "Active"
+    },
+    {
+      "code": "closed",
+      "label": "Closed"
+    }
+  ],
+  "marketingStatuses": [
+    {
+      "code": "planned",
+      "label": "Planned"
+    },
+    {
+      "code": "in_progress",
+      "label": "In Progress"
+    },
+    {
+      "code": "in_review",
+      "label": "In Review"
+    },
+    {
+      "code": "blocked",
+      "label": "Blocked"
+    },
+    {
+      "code": "on_hold",
+      "label": "On Hold"
+    },
+    {
+      "code": "completed",
+      "label": "Completed"
+    },
+    {
+      "code": "cancelled",
+      "label": "Cancelled"
+    }
+  ],
+  "marketingPriorities": [
+    {
+      "code": "high",
+      "label": "High"
+    },
+    {
+      "code": "medium",
+      "label": "Medium"
+    },
+    {
+      "code": "low",
+      "label": "Low"
+    }
+  ],
+  "themes": [
+    {
+      "code": "system",
+      "label": "System"
+    },
+    {
+      "code": "light",
+      "label": "Light"
+    },
+    {
+      "code": "dark",
+      "label": "Dark"
+    }
+  ],
+  "densities": [
+    {
+      "code": "comfortable",
+      "label": "Comfortable"
+    },
+    {
+      "code": "compact",
+      "label": "Compact"
+    }
+  ],
+  "labelColors": [
+    {
+      "code": "#4f46e5",
+      "label": "Indigo"
+    },
+    {
+      "code": "#0369a1",
+      "label": "Blue"
+    },
+    {
+      "code": "#15803d",
+      "label": "Green"
+    },
+    {
+      "code": "#a16207",
+      "label": "Amber"
+    },
+    {
+      "code": "#c0262d",
+      "label": "Red"
+    },
+    {
+      "code": "#7c3aed",
+      "label": "Violet"
+    },
+    {
+      "code": "#be185d",
+      "label": "Pink"
+    },
+    {
+      "code": "#475569",
+      "label": "Slate"
+    }
+  ],
+  "bugEvidenceTypes": [
+    {
+      "code": "image/png",
+      "label": "PNG",
+      "extensions": [
+        ".png"
+      ]
+    },
+    {
+      "code": "image/jpeg",
+      "label": "JPEG",
+      "extensions": [
+        ".jpg",
+        ".jpeg"
+      ]
+    },
+    {
+      "code": "text/plain",
+      "label": "UTF-8 text",
+      "extensions": [
+        ".txt"
+      ]
+    }
+  ],
+  "taskAttachmentTypes": [
+    {
+      "code": "text/plain",
+      "label": "UTF-8 text",
+      "extensions": [
+        ".txt"
+      ]
+    }
+  ],
+  "timezones": [
+    "UTC",
+    "Africa/Abidjan",
+    "Africa/Accra"
+  ],
+  "limits": {
+    "bugFeature": 120,
+    "bugTitle": 200,
+    "bugDescription": 4000,
+    "bugFileMinBytes": 1,
+    "bugFileMaxBytes": 4999999,
+    "taskFileMaxBytes": 1048576,
+    "marketingOwners": 25
+  },
+  "reportRanges": [
+    {
+      "code": "7",
+      "label": "Last 7 days"
+    },
+    {
+      "code": "30",
+      "label": "Last 30 days"
+    },
+    {
+      "code": "90",
+      "label": "Last 90 days"
+    }
+  ],
+  "weekdays": [
+    {
+      "code": "1",
+      "label": "Mon"
+    },
+    {
+      "code": "2",
+      "label": "Tue"
+    },
+    {
+      "code": "3",
+      "label": "Wed"
+    },
+    {
+      "code": "4",
+      "label": "Thu"
+    },
+    {
+      "code": "5",
+      "label": "Fri"
+    },
+    {
+      "code": "6",
+      "label": "Sat"
+    },
+    {
+      "code": "7",
+      "label": "Sun"
+    }
+  ]
+}

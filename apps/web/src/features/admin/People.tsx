@@ -3,15 +3,17 @@ import { Tabs } from 'radix-ui';
 import { useEffect, useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInviteUser, useUserActions, useUsers } from '@/api/account';
-import { accountDomain, type AccountDomain, type Department, DEPARTMENTS, type InvitationDelivery, type Invite, type Role, ROLES_BY_DOMAIN, type Specialty, SPECIALTIES_BY_DOMAIN, type User } from '@/api/contract';
+import type { AccountDomain, InvitationDelivery, Invite, Role, Specialty, User } from '@/api/contract';
+import { type Catalog, useCatalog } from '@/api/lookups';
 import { describeError, fieldErrors, isApiError, MARKETING_REASSIGN_COPY } from '@/api/errors';
 import { flattenPages } from '@/api/queries';
 import { useIdentity } from '@/auth/session';
 import { Avatar } from '@/design-system/avatar';
-import { Badge, DOMAIN_LABEL, RoleBadge, roleLabelIn, SPECIALTY_LABEL, SpecialtyTag } from '@/design-system/badge';
+import { Badge, RoleBadge, SpecialtyTag } from '@/design-system/badge';
 import { Button, IconButton } from '@/design-system/button';
 import { ConfirmDialog, Dialog, DialogContent } from '@/design-system/dialog';
-import { Field, Input, Select } from '@/design-system/field';
+import { ChoiceField, type ChoiceOption } from '@/design-system/choice';
+import { Field, Input } from '@/design-system/field';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/design-system/menu';
 import { Panel } from '@/design-system/page';
 import { EmptyState, ErrorState, ListSkeleton, LoadMore } from '@/design-system/states';
@@ -20,22 +22,21 @@ import { formatInstant } from '@/lib/format';
 import { reportWriteError } from '../tasks/shared';
 
 /*
- * People management by department (contract 0.10.0, BE-PEOPLE-02). Every account has an immutable `domain`:
- * Software Development and Marketing are tabs, each a server-filtered list with its own cursor; CEOs
- * (`organization`) are a separate section. Role and specialty options always come from the person's domain.
+ * People management by domain (contract 0.10.0, BE-PEOPLE-02; vocabulary from GET /lookups, 0.21.0). Every account has
+ * an immutable `domain`. Domains with `isDepartment` are tabs, each a server-filtered list with its own cursor; the
+ * others (the organization, for CEOs) are separate sections. Domains, roles, specialties, their labels and order and
+ * each role's `acceptsSpecialty`/`canBeAssignee` come from the catalog; nothing here enumerates role codes.
  */
 
 /** Directory page size: each list pages independently under its own query key. */
 export const PEOPLE_PAGE_SIZE = 25;
 const toSpecialty = (value: string): Specialty => (value === '' ? null : (value as Specialty));
 
-function SpecialtyOptions({ domain }: { domain: AccountDomain }) {
-  return (
-    <>
-      <option value="">Not specified</option>
-      {SPECIALTIES_BY_DOMAIN[domain].map((sp) => <option key={sp} value={sp}>{SPECIALTY_LABEL[sp]}</option>)}
-    </>
-  );
+/** The department's specialties (server order), "Not specified", and a saved one no longer offered shown disabled. */
+function specialtyChoices(catalog: Catalog, domain: AccountDomain | string, current?: string | null): ChoiceOption[] {
+  const options = catalog.specialtiesIn(domain).map((sp) => ({ id: sp.code, label: sp.label }));
+  const obsolete = current && !options.some((o) => o.id === current) ? [{ id: current, label: `${catalog.specialtyLabel(current)} (no longer offered)`, disabled: true }] : [];
+  return [{ id: '', label: 'Not specified' }, ...obsolete, ...options];
 }
 
 /**
@@ -49,6 +50,27 @@ function reportAccountError(error: unknown, fallback: string, marketing: boolean
     reportWriteError(error, fallback);
   }
 }
+
+/**
+ * Confirmation copy for a role change, from the catalog's role metadata. A move between a role that can be given work
+ * and one that cannot (e.g. into or out of Bug Reporter) needs an empty project list first (REMOVE_MEMBERSHIP_FIRST).
+ */
+export function roleChangeCopy(user: User, role: Role, department: string, catalog: Catalog): string {
+  const base = `They stay in ${department}. Their permissions change immediately.`;
+  const from = catalog.role(user.role);
+  const to = catalog.role(role);
+  if (!from || !to || from.canBeAssignee === to.canBeAssignee) return base;
+  const into = to.canBeAssignee
+    ? `As ${to.label} they can be given work.`
+    : `As ${to.label} they can no longer be given work${to.acceptsSpecialty ? '' : ', and their specialty is cleared'}.`;
+  return `${base} ${into} Remove them from every active project first; the server refuses the change while they still belong to one.`;
+}
+
+/** The only role a domain offers (the organization: CEO), or undefined when the person has to choose. */
+const soleRole = (catalog: Catalog, domain: string) => {
+  const roles = catalog.rolesIn(domain);
+  return roles.length === 1 ? roles[0] : undefined;
+};
 
 type LinkView = { title: string; invite: Invite; notice?: string };
 
@@ -74,7 +96,7 @@ function LinkDialog({ title, invite, notice, onClose }: LinkView & { onClose: ()
   );
 }
 
-type InviteDomain = Department | 'organization';
+type InviteDomain = AccountDomain;
 type InviteErrors = Partial<Record<'name' | 'email' | 'domain' | 'role' | 'specialty' | 'form', string>>;
 /** Which account-link write produced a delivery result. */
 type LinkKind = 'invite' | 'resend' | 'reset';
@@ -147,13 +169,18 @@ function useLinkCooldown(): Cooldown {
 }
 
 /**
- * Invite into a department (department first, then only its roles and specialties) or, from the organization
- * section, a CEO. Changing the department clears the role and specialty chosen for the previous one.
+ * Invite into a department (department first, then only its roles and specialties) or, from a section that is not a
+ * department (the organization), into that domain. Changing the department clears the role and specialty chosen for
+ * the previous one. A domain with a single role shows that role explicitly instead of a one-item picker.
  */
 function InviteDialog({ initialDomain, cooldown, onClose, onInvited }: { initialDomain: InviteDomain; cooldown: Cooldown; onClose: () => void; onInvited: OnDelivered }) {
   const invite = useInviteUser();
-  const organization = initialDomain === 'organization';
-  const [v, setV] = useState({ name: '', email: '', domain: initialDomain, role: (organization ? 'ceo' : '') as Role | '', specialty: null as Specialty });
+  const catalog = useCatalog();
+  const departmentDomain = catalog.departments.some((d) => d.code === initialDomain);
+  const fixedRole = departmentDomain ? undefined : soleRole(catalog, initialDomain);
+  const [v, setV] = useState({ name: '', email: '', domain: initialDomain, role: (fixedRole?.code ?? '') as Role | '', specialty: null as Specialty });
+  const roles = catalog.rolesIn(v.domain);
+  const takesSpecialty = v.role ? catalog.acceptsSpecialty(v.role) : true;
   const [errors, setErrors] = useState<InviteErrors>({});
   const set = (patch: Partial<typeof v>) => {
     setV((current) => ({ ...current, ...patch }));
@@ -164,13 +191,13 @@ function InviteDialog({ initialDomain, cooldown, onClose, onInvited }: { initial
     const next: InviteErrors = {};
     if (!v.name.trim()) next.name = 'Enter a name.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) next.email = 'Enter a valid email address.';
-    if (!v.role) next.role = 'Choose a role.';
+    if (!v.role || !roles.some((r) => r.code === v.role)) next.role = 'Choose a role.';
     setErrors(next);
     if (Object.keys(next).length || !v.role) return;
     const name = v.name.trim();
     const email = v.email.trim();
     invite.mutate(
-      { name, email, domain: v.domain, role: v.role, ...(v.specialty ? { specialty: v.specialty } : {}) },
+      { name, email, domain: v.domain, role: v.role, ...(v.specialty && catalog.acceptsSpecialty(v.role) && catalog.specialtiesIn(v.domain).some((sp) => sp.code === v.specialty) ? { specialty: v.specialty } : {}) },
       {
         onSuccess: (result) => onInvited(result, { name, email, kind: 'invite' }),
         onError: (e) => {
@@ -191,38 +218,35 @@ function InviteDialog({ initialDomain, cooldown, onClose, onInvited }: { initial
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title={organization ? 'Invite a CEO' : 'Invite a person'}
-        description={organization ? 'CEOs work across the organization, separately from both departments.' : 'Choose the department first: it is permanent and decides the roles and specialties on offer.'}
+        title={fixedRole ? `Invite a ${fixedRole.label}` : departmentDomain ? 'Invite a person' : `Invite to ${catalog.domainLabel(initialDomain)}`}
+        description={departmentDomain ? 'Choose the department first: it is permanent and decides the roles and specialties on offer.' : `${catalog.domainLabel(initialDomain)} is separate from the departments.`}
         footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="invite-form" loading={invite.isPending} disabled={cooldown.active}>Create invitation</Button></>}
       >
         <form id="invite-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           {errors.form ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{errors.form}</p> : null}
-          {organization ? (
-            <p className="text-sm"><span className="text-muted">Department: </span>Organization · role CEO</p>
+          {!departmentDomain ? (
+            <p className="text-sm"><span className="text-muted">Department: </span>{catalog.domainLabel(initialDomain)}{fixedRole ? ` · role ${fixedRole.label}` : ''}</p>
           ) : (
-            <Field label="Department" required error={errors.domain} hint="Permanent. A person's role can later change only within this department.">
-              {(p) => (
-                <Select {...p} value={v.domain} autoFocus onChange={(e) => set({ domain: e.target.value as Department, role: '', specialty: null })}>
-                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{DOMAIN_LABEL[d]}</option>)}
-                </Select>
-              )}
-            </Field>
+            <ChoiceField label="Department" required autoFocus error={errors.domain} hint="Permanent. A person's role can later change only within this department."
+              options={catalog.departments.map((d) => ({ id: d.code, label: d.label }))} value={v.domain} placeholder="Choose a department"
+              onChange={(domain) => set({ domain: domain as AccountDomain, role: '', specialty: null })} />
           )}
-          <Field label="Name" required error={errors.name}>{(p) => <Input {...p} value={v.name} maxLength={200} autoFocus={organization} onChange={(e) => set({ name: e.target.value })} />}</Field>
+          <Field label="Name" required error={errors.name}>{(p) => <Input {...p} value={v.name} maxLength={200} autoFocus={!departmentDomain} onChange={(e) => set({ name: e.target.value })} />}</Field>
           <Field label="Email" required error={errors.email}>{(p) => <Input {...p} type="email" value={v.email} maxLength={254} onChange={(e) => set({ email: e.target.value })} />}</Field>
-          {organization ? null : (
+          {fixedRole ? null : (
             <>
-              <Field label="Role" required error={errors.role}>
-                {(p) => (
-                  <Select {...p} value={v.role} onChange={(e) => set({ role: e.target.value as Role })}>
-                    <option value="">Choose a role</option>
-                    {ROLES_BY_DOMAIN[v.domain].map((r) => <option key={r} value={r}>{roleLabelIn(r, v.domain)}</option>)}
-                  </Select>
-                )}
-              </Field>
-              <Field label="Primary specialty" error={errors.specialty} hint="Optional and separate from the role. It does not change permissions.">
-                {(p) => <Select {...p} value={v.specialty ?? ''} onChange={(e) => set({ specialty: toSpecialty(e.target.value) })}><SpecialtyOptions domain={v.domain} /></Select>}
-              </Field>
+              {/* A role without specialties (`acceptsSpecialty: false`) clears any earlier choice. */}
+              <ChoiceField label="Role" required error={errors.role} placeholder="Choose a role"
+                options={roles.map((r) => ({ id: r.code, label: catalog.roleLabel(r.code, v.domain) }))} value={v.role || null}
+                onChange={(code) => { const role = code as Role; set(!catalog.acceptsSpecialty(role) ? { role, specialty: null } : { role }); }} />
+              {!takesSpecialty ? (
+                <p className="rounded-md bg-surface-2 px-3 py-2 text-sm text-muted">
+                  {catalog.roleLabel(v.role, v.domain)} has no specialty{v.role && !catalog.canBeAssignee(v.role) ? ' and never receives assigned work' : ''}.
+                </p>
+              ) : catalog.specialtiesIn(v.domain).length === 0 ? null : (
+                <ChoiceField label="Primary specialty" error={errors.specialty} hint="Optional and separate from the role. It does not change permissions."
+                  options={specialtyChoices(catalog, v.domain)} value={v.specialty ?? ''} onChange={(code) => set({ specialty: toSpecialty(code) })} />
+              )}
             </>
           )}
         </form>
@@ -234,12 +258,14 @@ function InviteDialog({ initialDomain, cooldown, onClose, onInvited }: { initial
 /** Set or clear a person's primary specialty from their department's list (`changeSpecialty`, expectedVersion). */
 function SpecialtyDialog({ user, onClose }: { user: User; onClose: () => void }) {
   const { changeSpecialty } = useUserActions();
+  const catalog = useCatalog();
+  const domain = catalog.domainOf(user) ?? '';
   const [value, setValue] = useState<string>(user.specialty ?? '');
   const [error, setError] = useState<string>();
   const unchanged = toSpecialty(value) === user.specialty;
   const submit = () =>
     changeSpecialty.mutate({ user, specialty: toSpecialty(value) }, {
-      onSuccess: (saved) => { toast.success(saved.specialty ? 'Specialty updated' : 'Specialty cleared', `${saved.name}: ${saved.specialty ? SPECIALTY_LABEL[saved.specialty] : 'not specified'}`); onClose(); },
+      onSuccess: (saved) => { toast.success(saved.specialty ? 'Specialty updated' : 'Specialty cleared', `${saved.name}: ${catalog.specialtyLabel(saved.specialty) ?? 'not specified'}`); onClose(); },
       onError: (e) => {
         if (isApiError(e) && e.code === 'INVALID_SPECIALTY') setError(describeError(e).message);
         else if (isApiError(e, 'conflict') && e.code === 'STALE_VERSION') { toast.error(`${user.name} changed since this list loaded`, 'The latest details are loaded. Open the dialog again to edit.'); onClose(); }
@@ -248,11 +274,11 @@ function SpecialtyDialog({ user, onClose }: { user: User; onClose: () => void })
     });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Specialty for ${user.name}`} description={`Role stays ${roleLabelIn(user.role, accountDomain(user))}. Specialty is descriptive and grants no permissions.`}
+      <DialogContent title={`Specialty for ${user.name}`} description={`Role stays ${catalog.roleLabel(user.role, domain)}. Specialty is descriptive and grants no permissions.`}
         footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="specialty-form" loading={changeSpecialty.isPending} disabled={unchanged}>Save</Button></>}>
         <form id="specialty-form" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!unchanged) submit(); }}>
-          <p className="text-sm"><span className="text-muted">Department: </span>{DOMAIN_LABEL[accountDomain(user)]} <span className="text-muted">(permanent)</span></p>
-          <Field label="Primary specialty" error={error}>{(p) => <Select {...p} value={value} autoFocus onChange={(e) => { setValue(e.target.value); setError(undefined); }}><SpecialtyOptions domain={accountDomain(user)} /></Select>}</Field>
+          <p className="text-sm"><span className="text-muted">Department: </span>{catalog.domainLabel(domain)} <span className="text-muted">(permanent)</span></p>
+          <ChoiceField label="Primary specialty" error={error} autoFocus options={specialtyChoices(catalog, domain, user.specialty)} value={value} onChange={(code) => { setValue(code); setError(undefined); }} />
         </form>
       </DialogContent>
     </Dialog>
@@ -345,6 +371,7 @@ function LinkActionDialog({ user, kind, cooldown, onClose, onDelivered }: { user
 
 function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; cooldown: Cooldown; onDelivered: OnDelivered }) {
   const identity = useIdentity();
+  const catalog = useCatalog();
   const users = useUsers(true, domain, PEOPLE_PAGE_SIZE);
   const { changeRole, activate, deactivate } = useUserActions();
   const [roleFor, setRoleFor] = useState<{ user: User; role: Role } | null>(null);
@@ -355,7 +382,8 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
   const [specialtyFor, setSpecialtyFor] = useState<User | null>(null);
   const [factorFor, setFactorFor] = useState<User | null>(null);
   const items = flattenPages(users.data);
-  const label = DOMAIN_LABEL[domain];
+  const label = catalog.domainLabel(domain);
+  const department = catalog.departments.some((d) => d.code === domain);
 
   if (users.isPending) return <ListSkeleton rows={4} label={`Loading ${label} people`} />;
   if (users.isError) return <ErrorState error={users.error} onRetry={() => void users.refetch()} />;
@@ -366,8 +394,10 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
       ) : (
         <ul className="divide-y divide-border" aria-label={`${label} people`}>
           {items.map((u) => {
-            const otherRoles = ROLES_BY_DOMAIN[accountDomain(u)].filter((r) => r !== u.role);
-            const specialties = SPECIALTIES_BY_DOMAIN[accountDomain(u)].length > 0;
+            const accountDomain = catalog.domainOf(u) ?? domain;
+            const otherRoles = catalog.rolesIn(accountDomain).filter((r) => r.code !== u.role);
+            // Roles without specialties (e.g. Bug Reporter) keep an older recorded one visible, not editable.
+            const specialties = catalog.specialtiesIn(accountDomain).length > 0 && catalog.acceptsSpecialty(u.role);
             // Only a pending (unredeemed) invitation can be resent (0.12.0): such rows are inactive but not deactivated.
             const pending = u.canResendInvite === true;
             const isYou = u.id === identity.id;
@@ -383,7 +413,7 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
                     {pending ? <Badge tone="info">Invitation pending</Badge> : u.active ? null : <Badge tone="danger">Deactivated</Badge>}
                   </div>
                 </div>
-                {domain !== 'organization' && u.active && typeof u.online === 'boolean' ? (
+                {department && u.active && typeof u.online === 'boolean' ? (
                   <span title="Online means this account connected within the last two minutes." className={`inline-flex items-center gap-1.5 text-xs font-medium ${u.online ? 'text-success' : 'text-muted'}`}>
                     <span aria-hidden="true" className={`size-2 rounded-full ${u.online ? 'bg-success' : 'border border-current'}`} />
                     {u.online ? 'Online' : 'Offline'}
@@ -400,14 +430,14 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
                       {otherRoles.length ? (
                         <>
                           <MenuLabel>Change role in {label}</MenuLabel>
-                          {otherRoles.map((r) => <MenuItem key={r} onSelect={() => setRoleFor({ user: u, role: r })}>{roleLabelIn(r, domain)}</MenuItem>)}
+                          {otherRoles.map((r) => <MenuItem key={r.code} onSelect={() => setRoleFor({ user: u, role: r.code })}>{catalog.roleLabel(r.code, domain)}</MenuItem>)}
                           <MenuSeparator />
                         </>
                       ) : null}
                       {specialties ? <MenuItem onSelect={() => setSpecialtyFor(u)}><Wrench aria-hidden="true" /> {u.specialty ? 'Change specialty…' : 'Set specialty…'}</MenuItem> : null}
                       <MenuItem disabled={coolingDown} onSelect={() => setLinkFor({ user: u, kind: 'reset' })}><KeyRound aria-hidden="true" /> Send password reset email…</MenuItem>
-                      {/* CEO accounts manage their own factor in Settings. */}
-                      {u.mfaEnrolled && u.role !== 'ceo' && u.id !== identity.id ? <MenuItem onSelect={() => setFactorFor(u)}><ShieldOff aria-hidden="true" /> Reset two-factor…</MenuItem> : null}
+                      {/* Whether an account's factor may be reset is the server's call (409 CEO_FACTOR has its own copy). */}
+                      {u.mfaEnrolled && u.id !== identity.id ? <MenuItem onSelect={() => setFactorFor(u)}><ShieldOff aria-hidden="true" /> Reset two-factor…</MenuItem> : null}
                       {u.id !== identity.id ? <MenuItem tone="danger" onSelect={() => setDeactivating(u)}><UserX aria-hidden="true" /> Deactivate</MenuItem> : null}
                       </> : null}
                     </MenuContent>
@@ -420,8 +450,8 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
       )}
       <LoadMore hasMore={Boolean(users.hasNextPage)} loading={users.isFetchingNextPage} onLoadMore={() => void users.fetchNextPage()} label={`More ${label} people`} />
       {roleFor ? (
-        <ConfirmDialog open onOpenChange={(o) => !o && setRoleFor(null)} tone="primary" title={`Make ${roleFor.user.name} ${roleLabelIn(roleFor.role, domain)}?`}
-          description={`They stay in ${label}. Their permissions change immediately.`}
+        <ConfirmDialog open onOpenChange={(o) => !o && setRoleFor(null)} tone="primary" title={`Make ${roleFor.user.name} ${catalog.roleLabel(roleFor.role, domain)}?`}
+          description={roleChangeCopy(roleFor.user, roleFor.role, label, catalog)}
           confirmLabel="Change role"
           onConfirm={() => changeRole.mutateAsync(roleFor).then(() => toast.success('Role changed'), (e) => { reportAccountError(e, 'Role not changed', domain === 'marketing'); throw e; })} />
       ) : null}
@@ -444,16 +474,38 @@ function PeopleList({ domain, cooldown, onDelivered }: { domain: AccountDomain; 
   );
 }
 
+/** A domain outside the departments (the organization): its own list and invite button. */
+function DomainSection({ domain, cooldown, onInvite, onDelivered }: { domain: AccountDomain; cooldown: Cooldown; onInvite: () => void; onDelivered: OnDelivered }) {
+  const catalog = useCatalog();
+  const heading = useId();
+  const label = catalog.domainLabel(domain);
+  const only = soleRole(catalog, domain);
+  return (
+    <section aria-labelledby={heading} className="rounded-xl border border-border bg-surface">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+        <div>
+          <h2 id={heading} className="flex items-center gap-2 text-base font-semibold"><Building2 className="size-4 text-muted" aria-hidden="true" /> {label}</h2>
+          <p className="text-sm text-muted">{only ? `${only.label} accounts, separate from the departments.` : 'Separate from the departments.'}</p>
+        </div>
+        <Button size="sm" onClick={onInvite}><UserPlus aria-hidden="true" /> {only ? `Invite ${only.label}` : `Invite to ${label}`}</Button>
+      </div>
+      <PeopleList domain={domain} cooldown={cooldown} onDelivered={onDelivered} />
+    </section>
+  );
+}
+
 const subTabClass = 'relative h-10 px-3 text-sm font-medium text-muted hover:text-ink data-[state=active]:text-ink after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full data-[state=active]:after:bg-accent';
 
-/** Admin → People: the organization (CEO) section, then one tab per department. */
+/** Admin → People: a section per domain that is not a department (the organization, for CEOs), then one tab per department. */
 export function PeopleTab() {
   const [params, setParams] = useSearchParams();
-  const department: Department = params.get('dept') === 'marketing' ? 'marketing' : 'software';
+  const catalog = useCatalog();
+  const sections = catalog.lookups.domains.filter((d) => !d.isDepartment);
+  // The open tab (navigation state, not a submitted value): the URL's department when the catalog has it.
+  const department = catalog.departments.find((d) => d.code === params.get('dept'))?.code ?? catalog.departments[0]?.code;
   const [inviting, setInviting] = useState<InviteDomain | null>(null);
   const [link, setLink] = useState<LinkView | null>(null);
   const cooldown = useLinkCooldown();
-  const orgHeading = useId();
   const delivered: OnDelivered = (result, to) => {
     const outcome = deliveryFeedback(result, to);
     if ('toast' in outcome) toast.success(outcome.toast.title, outcome.toast.message);
@@ -462,17 +514,9 @@ export function PeopleTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby={orgHeading} className="rounded-xl border border-border bg-surface">
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <div>
-            <h2 id={orgHeading} className="flex items-center gap-2 text-base font-semibold"><Building2 className="size-4 text-muted" aria-hidden="true" /> Organization</h2>
-            <p className="text-sm text-muted">CEOs, separate from both departments.</p>
-          </div>
-          <Button size="sm" onClick={() => setInviting('organization')}><UserPlus aria-hidden="true" /> Invite CEO</Button>
-        </div>
-        <PeopleList domain="organization" cooldown={cooldown} onDelivered={delivered} />
-      </section>
+      {sections.map((d) => <DomainSection key={d.code} domain={d.code} cooldown={cooldown} onInvite={() => setInviting(d.code)} onDelivered={delivered} />)}
 
+      {department ? (
       <Panel title="Departments" actions={<Button size="sm" variant="primary" onClick={() => setInviting(department)}><UserPlus aria-hidden="true" /> Invite</Button>}>
         <Tabs.Root
           value={department}
@@ -483,15 +527,16 @@ export function PeopleTab() {
           }}
         >
           <Tabs.List aria-label="Departments" className="flex gap-1 border-b border-border px-2">
-            {DEPARTMENTS.map((d) => <Tabs.Trigger key={d} value={d} className={subTabClass}>{DOMAIN_LABEL[d]}</Tabs.Trigger>)}
+            {catalog.departments.map((d) => <Tabs.Trigger key={d.code} value={d.code} className={subTabClass}>{d.label}</Tabs.Trigger>)}
           </Tabs.List>
-          {DEPARTMENTS.map((d) => (
-            <Tabs.Content key={d} value={d} className="focus-visible:outline-none">
-              <PeopleList domain={d} cooldown={cooldown} onDelivered={delivered} />
+          {catalog.departments.map((d) => (
+            <Tabs.Content key={d.code} value={d.code} className="focus-visible:outline-none">
+              <PeopleList domain={d.code} cooldown={cooldown} onDelivered={delivered} />
             </Tabs.Content>
           ))}
         </Tabs.Root>
       </Panel>
+      ) : null}
 
       {inviting ? <InviteDialog key={inviting} initialDomain={inviting} cooldown={cooldown} onClose={() => setInviting(null)} onInvited={(result, to) => { setInviting(null); delivered(result, to); }} /> : null}
       {link ? <LinkDialog {...link} onClose={() => setLink(null)} /> : null}

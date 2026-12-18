@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { apiAs, stateFile, uniqueKey } from './fixtures';
+import { apiAs, hasRole, stateFile, uniqueKey } from './fixtures';
 
 /* Spec §03 widths, WCAG 2.2 AA (axe incl. color contrast) in both themes, no page-level horizontal overflow. */
 const WIDTHS = [320, 390, 768, 1024, 1440, 1920];
@@ -176,3 +176,66 @@ test('mobile: bottom navigation and full-screen task sheet at 390px', async ({ p
   expect(box?.width).toBeGreaterThanOrEqual(389);
   await page.screenshot({ path: `${SHOT_DIR}/task-sheet-390.png` });
 });
+
+// Bug Reporter workspace (contract 0.20.0): the seeded reporter's stored session (never signed in again), as a member
+// of the sweep project with one report, so the list, the form and Settings are covered at every width and theme.
+test.describe('Bugs workspace', () => {
+  test.skip(() => !hasRole('bug_reporter'), 'credentials file has no bug_reporter (seed a fresh database)');
+  test.use({ storageState: stateFile('bug_reporter') });
+
+  test.beforeAll(async () => {
+    if (!hasRole('bug_reporter')) return;
+    const reporter = await apiAs('bug_reporter');
+    const reporterId = (await reporter.call('GET', '/auth/me')).json.id as string;
+    const ceo = await apiAs('ceo');
+    const project = (await ceo.call('GET', `/projects/${projectId}`)).json;
+    await ceo.call('POST', `/projects/${projectId}/members`, { expectedVersion: project.version, userId: reporterId });
+    const res = await reporter.ctx.fetch(`/api/v1/bugs/projects/${projectId}/reports`, {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': reporter.csrf, 'Idempotency-Key': crypto.randomUUID() },
+      multipart: { feature: 'Sign-in page', title: 'A deliberately long bug title that has to wrap cleanly on the narrowest phone screens', description: 'Actual result:\nThe button overlaps the footer' },
+    });
+    expect(res.status()).toBe(200);
+  });
+
+  const bugRoutes = () => [
+    ['bugs-project', `/bugs/${projectId}`],
+    ['bugs-new', `/bugs/${projectId}/new`],
+    ['bugs-settings', '/settings'],
+  ];
+
+  for (const width of WIDTHS) {
+    test(`Bugs layout at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width < 768 ? 800 : 900 });
+      await page.goto('/bugs'); // one project opens directly; several (a reused database) are listed
+      await expect(page.locator('main h1')).toBeVisible();
+      await expectNoPageOverflow(page);
+      for (const [name, path] of bugRoutes()) {
+        await page.goto(path!);
+        await expect(page.locator('main h1')).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        await expectNoPageOverflow(page);
+        await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'More' })).toHaveCount(0); // no bottom bar
+        if (name !== 'bugs-settings') await page.screenshot({ path: `${SHOT_DIR}/${name}-${width}.png`, fullPage: true, animations: 'disabled' });
+      }
+    });
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const width of [390, 1440]) {
+      test(`Bugs axe WCAG 2.2 AA — ${theme} theme at ${width}px`, async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem('pm.ui-preferences.v1', JSON.stringify({ theme: t, density: 'comfortable' })), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({ width, height: 900 });
+        for (const [, path] of bugRoutes()) {
+          await page.goto(path!);
+          await expect(page.locator('main h1')).toBeVisible();
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+          await page.waitForLoadState('networkidle');
+          await axe(page);
+        }
+      });
+    }
+  }
+});
+

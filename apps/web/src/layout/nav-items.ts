@@ -1,6 +1,6 @@
-import { BarChart3, CalendarRange, ChartPie, FolderKanban, Home, type LucideIcon, Megaphone, Settings, ShieldCheck, SquareCheckBig } from 'lucide-react';
+import { BarChart3, Bug, CalendarRange, ChartPie, FolderKanban, Home, type LucideIcon, Megaphone, Settings, ShieldCheck, SquareCheckBig } from 'lucide-react';
 import { useSession } from '@/auth/session';
-import { useWorkspace, type Workspace } from './workspace';
+import { type DepartmentWorkspace, useWorkspace, type Workspace } from './workspace';
 
 export interface NavItem {
   to: string;
@@ -31,14 +31,25 @@ export const MARKETING_NAV_ITEMS: NavItem[] = [
   { to: '/admin', label: 'Admin', icon: ShieldCheck, admin: true },
 ];
 
+/**
+ * Bugs-only workspace (contract 0.20.0): a single destination. Settings stays reachable through the account menu
+ * (personal security), never as a workspace destination.
+ */
+export const BUGS_NAV_ITEMS: NavItem[] = [{ to: '/bugs', label: 'Bugs', icon: Bug }];
+
 export const WORKSPACES: Record<Workspace, { label: string; home: string }> = {
   software: { label: 'Software', home: '/' },
   marketing: { label: 'Marketing', home: '/marketing' },
+  bugs: { label: 'Bugs', home: '/bugs' },
 };
+/** Workspaces offered by the CEO's switcher, in order. */
+export const SWITCHABLE_WORKSPACES: DepartmentWorkspace[] = ['software', 'marketing'];
+
+const ITEMS: Record<Workspace, NavItem[]> = { software: NAV_ITEMS, marketing: MARKETING_NAV_ITEMS, bugs: BUGS_NAV_ITEMS };
 
 /** Destinations visible to the current identity in the current workspace (capabilities come from the server). */
 export function useNavItems(): NavItem[] {
   const { data } = useSession();
   const workspace = useWorkspace();
-  return (workspace === 'marketing' ? MARKETING_NAV_ITEMS : NAV_ITEMS).filter((n) => !n.admin || data?.canManageUsers === true);
+  return ITEMS[workspace].filter((n) => !n.admin || data?.canManageUsers === true);
 }

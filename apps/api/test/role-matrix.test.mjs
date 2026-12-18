@@ -269,6 +269,7 @@ test("six standard software roles exercise each authenticated software operation
       check(op, false, P);
     for (const op of [
       "me",
+      "lookups",
       "preferences",
       "dashboard",
       "projects",

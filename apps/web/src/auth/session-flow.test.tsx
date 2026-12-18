@@ -147,9 +147,9 @@ describe('explicit sign-in', () => {
     });
     renderApp('/login');
     await signIn();
+    // Six digits submit on their own (the six-box challenge); no button press.
     fireEvent.change(await screen.findByLabelText('Verification code'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
-    expect(await screen.findByText('That code was not accepted. Try again or use a recovery code.')).toBeInTheDocument();
+    expect(await screen.findByText(/That code was not accepted/)).toBeInTheDocument();
     expect(screen.queryByText('The email or password is incorrect.')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Two-factor verification' })).toBeInTheDocument();
   });

@@ -1,4 +1,5 @@
 import { Download, FileDown } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Project } from '@/api/contract';
@@ -8,8 +9,9 @@ import { useJob, useMetrics, useStartExport } from '@/api/planning';
 import { flattenPages, useProject, useProjectProgress, useProjects } from '@/api/queries';
 import { useIdentity } from '@/auth/session';
 import { Button } from '@/design-system/button';
+import { DateRangeField } from '@/design-system/date-field';
+import { ComboField } from '@/design-system/combo';
 import { BarList, ColumnChart } from '@/design-system/charts';
-import { Input, Select } from '@/design-system/field';
 import { announce } from '@/design-system/live-region';
 import { PageHeader, Panel } from '@/design-system/page';
 import { Spinner } from '@/design-system/spinner';
@@ -116,18 +118,20 @@ function ProjectMetrics({ project }: { project: Project }) {
   const invalid = from > to ? 'The start must be before the end.' : diffDays(from, to) > 365 ? 'Choose a range of one year or less.' : null;
   const metrics = useMetrics(project.id, invalid ? '' : from, invalid ? '' : to);
   const { map: members } = useMemberMap(project.id);
-  const setParam = (k: string, v: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
   const throughput = useMemo(() => (metrics.data ? bucketThroughput(metrics.data.throughput, from, to) : []), [metrics.data, from, to]);
   const m = metrics.data;
+  const ranges = useCatalog().options('reportRanges').flatMap((o) => (/^[1-9]\d{0,3}$/.test(o.code) ? [{ ...o, days: Number(o.code) }] : []));
 
   return (
     <Panel title={`Metrics · ${project.name}`} actions={project.canExport ? <ExportButton project={project} /> : null}>
       <div className="flex flex-col gap-5 p-4">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm">From<Input type="date" value={from} max={to} onChange={(e) => setParam('from', e.target.value)} className="h-8 w-auto" /></label>
-          <label className="flex flex-col gap-1 text-sm">To<Input type="date" value={to} min={from} onChange={(e) => setParam('to', e.target.value)} className="h-8 w-auto" /></label>
-          {[7, 30, 90].map((n) => (
-            <Button key={n} size="sm" variant="ghost" onClick={() => setParams((prev) => { const x = new URLSearchParams(prev); x.set('from', addDays(today, -(n - 1))); x.set('to', today); return x; }, { replace: true })}>Last {n} days</Button>
+          {/* One closed range: both URL values change together, so a half-chosen range never refetches. */}
+          <DateRangeField label="Date range" size="sm" className="w-full sm:w-auto" from={from} to={to}
+            onChange={(r) => setParams((prev) => { const n = new URLSearchParams(prev); n.set('from', r.from); n.set('to', r.to); return n; }, { replace: true })} />
+          {/* Shortcuts from the catalog (`reportRanges`: inclusive day counts as codes, server labels and order). */}
+          {ranges.map(({ code, label, days }) => (
+            <Button key={code} size="sm" variant="ghost" onClick={() => setParams((prev) => { const x = new URLSearchParams(prev); x.set('from', addDays(today, -(days - 1))); x.set('to', today); return x; }, { replace: true })}>{label}</Button>
           ))}
           {invalid ? <p role="alert" className="text-sm text-danger">{invalid}</p> : null}
         </div>
@@ -185,9 +189,8 @@ export function ReportsPage() {
         title="Reports"
         description="Server-computed, permission-scoped project metrics."
         actions={items.length ? (
-          <Select aria-label="Project" value={selectedId} className="w-auto min-w-48" onChange={(e) => setParams(() => new URLSearchParams({ project: e.target.value }), { replace: true })}>
-            {items.map((p) => <option key={p.id} value={p.id}>{p.key} · {p.name}{p.archived ? ' (archived)' : ''}</option>)}
-          </Select>
+          <ComboField label="Project" hideLabel className="w-full sm:w-64" value={selectedId} onChange={(id) => setParams(() => new URLSearchParams({ project: id }), { replace: true })}
+            options={items.map((p) => ({ id: p.id, label: `${p.key} · ${p.name}${p.archived ? ' (archived)' : ''}` }))} />
         ) : null}
       />
       <div className="flex flex-col gap-4 p-4 md:p-6">

@@ -1,6 +1,23 @@
 # Backend status and resume checkpoint
 
-Updated 2026-12-18. The backend lives in `apps/api`. Shared contract 0.20.0 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+Updated 2026-12-18. The backend lives in `apps/api`. Shared contract 0.21.1 is available in `packages/contracts/openapi.yaml` and `packages/contracts/generated/index.d.ts`. Claude owns the React application. Read Project_Management_SPEC.md fully before repository changes and observe Sections 00 and 15B.
+
+## Themed control preparation · 2026-12-18
+
+Owner selected Claude for frontend integration. [Instructions and acceptance checks](claude-themed-controls.md). The web dependency manifest and shared lockfile now pin react-aria-components 1.23.0 and @internationalized/date 3.12.4. Contract 0.21.1 and migration 018 supply weekday headings and report ranges. Working-tree changes only.
+
+- PASS. npm ls resolved one date version. Smoke checks verified 16 component exports, leap-day arithmetic and date-time parsing. npm run contracts:check, backend npm run typecheck and npm test (31/31) passed with migration 018.
+- PASS. Local 60-second npm run bench after dependency installation, before migration 018. With 50 manager sessions, 21,551 reads and 5,390 writes had p95 of 19.727 and 21.039 ms. Zero workload errors, one setup throttle and clean integrity. No separate benchmark of the calendar UI.
+- FAIL. npm run typecheck --workspace @pm/web during the in-progress lookup migration. Stale imports include TASK_STATES and ROLES_BY_DOMAIN. Fix consumers and test providers without reintroducing hardcoded options.
+- PENDING. node scripts/audit-web-controls.mjs counted 33 production Select usages, one native select implementation, 18 dates and one date-time input. Claude owns React changes, web build, bundle measurement and authorized browser evidence. Human review and deployment remain with the owner.
+
+## BE-LOOKUPS-01 · 2026-12-18
+
+Working-tree handoff for 0.21.0 per owner instructions. Migration 017 adds shared SQLite choices. [Claude's checklist](claude-lookups.md) identifies the existing production lists that must move to GET /api/v1/lookups and scoped APIs.
+
+- PASS. npm run contracts:check, npm run typecheck, npm run typecheck --workspace @pm/web and npm test (31/31). The lookup HTTP test covers sign-in, cross-role shared vocabulary, response conformance, DB label and order changes, and invalidation of a removed specialty during invitations.
+- PASS. Local npm run bench with BENCH_SECONDS=60 and 50 manager sessions. 21,819 reads and 5,461 writes with p95 of 17.551 and 19.247 ms. One setup login throttled, zero workload errors, clean integrity. This is the standard software benchmark.
+- PENDING. Claude must replace existing static choices and demonstrate database changes and failure states in authorized browser runs. Full target-host performance, release checks and human approval remain outstanding.
 
 ## BE-BUG-01 and sign-in handoff · 2026-12-18
 

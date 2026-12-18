@@ -1,4 +1,5 @@
 import { Lock, Search, Share2 } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Candidate, Project } from '@/api/contract';
 import { isApiError } from '@/api/errors';
@@ -24,6 +25,7 @@ export function AddMemberDialog({ open, onOpenChange, project }: { open: boolean
   const q = useDebouncedValue(query.trim(), 250);
   const candidates = useMemberCandidates(project.id, q, open, 'team');
   const add = useAddMember(project.id);
+  const catalog = useCatalog();
   const [pending, setPending] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -76,7 +78,7 @@ export function AddMemberDialog({ open, onOpenChange, project }: { open: boolean
           ) : candidates.isError ? (
             <ErrorState compact error={candidates.error} onRetry={() => void candidates.refetch()} />
           ) : items.length === 0 ? (
-            <EmptyState compact title="No one to add">{q ? 'No eligible people match your search.' : 'Every eligible developer and trainee is already a member.'}</EmptyState>
+            <EmptyState compact title="No one to add">{q ? 'No eligible people match your search.' : 'Everyone eligible is already a member.'}</EmptyState>
           ) : (
             <ul className="-mx-1 flex flex-col divide-y divide-border" aria-label="Eligible people">
               {items.map((c) => (
@@ -88,7 +90,7 @@ export function AddMemberDialog({ open, onOpenChange, project }: { open: boolean
                   loading={pending === c.id}
                   confirming={confirming === c.id}
                   approvalHintId={approvalHintId}
-                  onAdd={() => (staffingAction(project, c) === 'share' ? setConfirming(c.id) : onAdd(c))}
+                  onAdd={() => (staffingAction(project, c, catalog.canBeAssignee(c.role)) === 'share' ? setConfirming(c.id) : onAdd(c))}
                   onConfirm={() => onAdd(c)}
                   onCancel={() => setConfirming(null)}
                 />
@@ -128,7 +130,9 @@ function CandidateRow({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const action = staffingAction(project, c);
+  const catalog = useCatalog();
+  const takesWork = catalog.canBeAssignee(c.role);
+  const action = staffingAction(project, c, takesWork);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const returnToAdd = useRef(false);
@@ -149,10 +153,14 @@ function CandidateRow({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <RoleBadge role={c.role} />
             <SpecialtyTag specialty={c.specialty} />
-            <Badge tone={c.activeProjectCount > 0 ? 'warning' : 'neutral'}>
-              <span className="sr-only">Assignments: </span>
-              {otherProjectsLabel(c.activeProjectCount)}
-            </Badge>
+            {!takesWork ? (
+              <span className="text-xs text-muted">Reports bugs only · never assigned work</span>
+            ) : (
+              <Badge tone={c.activeProjectCount > 0 ? 'warning' : 'neutral'}>
+                <span className="sr-only">Assignments: </span>
+                {otherProjectsLabel(c.activeProjectCount)}
+              </Badge>
+            )}
           </div>
         </div>
         {action === 'approval' ? (

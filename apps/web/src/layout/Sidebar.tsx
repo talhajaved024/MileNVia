@@ -6,8 +6,8 @@ import { Tooltip } from '@/design-system/tooltip';
 import { cn } from '@/lib/cn';
 import { APP_NAME, APP_SLOGAN, Logo } from './Logo';
 import { BrandMotif } from './BrandMotif';
-import { useNavItems, WORKSPACES } from './nav-items';
-import { useWorkspace, type Workspace } from './workspace';
+import { SWITCHABLE_WORKSPACES, useNavItems, WORKSPACES } from './nav-items';
+import { type DepartmentWorkspace, useWorkspace } from './workspace';
 
 export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const items = useNavItems();
@@ -48,7 +48,7 @@ export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean
   );
 }
 
-const WORKSPACE_ICON: Record<Workspace, typeof Code2> = { software: Code2, marketing: Megaphone };
+const WORKSPACE_ICON: Record<DepartmentWorkspace, typeof Code2> = { software: Code2, marketing: Megaphone };
 
 /**
  * Department switcher (contract 0.9.0): only for people with access to both workspaces (the CEO). Two links, the
@@ -61,7 +61,7 @@ export function WorkspaceSwitcher({ collapsed = false, onNavigate }: { collapsed
   return (
     <nav aria-label="Workspace" className="px-2 pt-2">
       <ul className={cn('flex gap-1 rounded-lg bg-surface-2 p-1', collapsed && 'flex-col')}>
-        {(Object.keys(WORKSPACES) as Workspace[]).map((w) => {
+        {SWITCHABLE_WORKSPACES.map((w) => {
           const Icon = WORKSPACE_ICON[w];
           const active = w === current;
           const label = `${WORKSPACES[w].label} workspace`;

@@ -1,7 +1,7 @@
-import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { apiAs, credentials, reserveAccountLink, reserveRedeem, stateFile, uniqueKey } from './fixtures';
+import { apiAs, credentials, reserveAccountLink, reserveRedeem, stateFile, totp, uniqueKey } from './fixtures';
+import { choose, tick } from './pickers';
 
 /*
  * Real-API workflows for the 0.6.0 slices: board drag/keyboard moves, list filters + bulk transition,
@@ -80,7 +80,7 @@ test.describe('list, calendar, timeline, sprints, reports', () => {
     await page.getByLabel('Search tasks').fill('Invoice');
     await expect(page).toHaveURL(/q=Invoice/);
     await expect(page.getByRole('link', { name: 'Unrelated chore' })).toHaveCount(0);
-    await page.getByLabel('Select all loaded tasks').check();
+    await tick(page, 'Select all loaded tasks');
     await expect(page.getByText('2 selected')).toBeVisible();
     await page.getByRole('button', { name: 'Change status', exact: true }).click();
     await page.getByRole('menuitem', { name: 'To Do' }).click();
@@ -206,20 +206,6 @@ test('a move notification names the mover before the event, then the task; openi
 });
 
 // ---- account lifecycle -------------------------------------------------------------------------------
-function base32(secret: string): Buffer {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const c of secret.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
-  return Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-}
-function totp(secret: string, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-  const h = createHmac('sha1', base32(secret)).update(counter).digest();
-  const o = h[h.length - 1]! & 0xf;
-  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0');
-}
-
 test('invite → redeem → sign in → enroll MFA → sign in with a one-time code → reset MFA → CEO reset → forgot password', async ({ browser }) => {
   test.setTimeout(180_000);
   const admin = await browser.newContext({ storageState: stateFile('ceo') });
@@ -232,7 +218,7 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   const invite = adminPage.getByRole('dialog', { name: 'Invite a person' });
   await invite.getByLabel('Name').fill(name);
   await invite.getByLabel('Email').fill(email);
-  await invite.getByLabel('Role').selectOption({ label: 'Junior Developer' }); // 0.10.0: no default role
+  await choose(invite, 'Role', 'Junior Developer'); // 0.10.0: no default role
   await reserveAccountLink();
   await invite.getByRole('button', { name: 'Create invitation' }).click();
   const link = await adminPage.getByRole('dialog', { name: 'Invitation link' }).locator('code').innerText();
@@ -272,7 +258,7 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   const firstCodes = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allInnerTexts();
   const continueButton = page.getByRole('button', { name: 'Continue to sign in' });
   await expect(continueButton).toBeDisabled();
-  await page.getByLabel(/I saved my recovery codes/).check();
+  await tick(page, /I saved my recovery codes/);
   await continueButton.click();
   await expect(page).toHaveURL(/\/login/);
 
@@ -283,8 +269,8 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   // Use the next time step so the confirmation code is never replayed.
   const wait = 30_000 - (Date.now() % 30_000) + 1_000;
   await page.waitForTimeout(wait);
-  await page.getByLabel('Verification code').fill(totp(secret));
-  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  // Six digits in the six-box field sign in on their own: no button press.
+  await page.getByLabel('Verification code').pressSequentially(totp(secret));
   await expect(page.locator('main h1')).toContainText('Ivy');
 
   // Replace authenticator (contract 0.15.0): a recovery code stands in for a lost phone, then a new key replaces the old
@@ -302,7 +288,7 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible();
   const newCodes = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allInnerTexts();
   expect(newCodes).toHaveLength(8);
-  await page.getByLabel(/I saved my recovery codes/).check();
+  await tick(page, /I saved my recovery codes/);
   await page.getByRole('button', { name: 'Continue to sign in' }).click();
   await expect(page).toHaveURL(/\/login/);
 
@@ -310,10 +296,12 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Two-factor verification' })).toBeVisible();
-  await page.getByLabel('Verification code').fill(firstCodes[1]!.trim()); // an old recovery code no longer works
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill(firstCodes[1]!.trim()); // an old recovery code no longer works
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
-  await expect(page.getByText('That code was not accepted. Try again or use a recovery code.')).toBeVisible();
-  await page.getByLabel('Verification code').fill(newCodes[0]!.trim());
+  await expect(page.getByText(/That recovery code was not accepted/)).toBeVisible();
+  await expect(page.getByLabel('Recovery code')).toHaveValue('');
+  await page.getByLabel('Recovery code').fill(newCodes[0]!.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
 
@@ -334,12 +322,13 @@ test('invite → redeem → sign in → enroll MFA → sign in with a one-time c
   await dialog.getByLabel('6-digit code').fill(totp(reenrolledSecret));
   await dialog.getByRole('button', { name: 'Verify' }).click();
   const loginCode = await page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').first().innerText();
-  await page.getByLabel(/I saved my recovery codes/).check();
+  await tick(page, /I saved my recovery codes/);
   await page.getByRole('button', { name: 'Continue to sign in' }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Verification code').fill(loginCode.trim());
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill(loginCode.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Ivy');
 
@@ -425,12 +414,13 @@ test('an invited CEO signs in and regains access after reactivation in People', 
   const list = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
   await expect(list).toHaveCount(8);
   const codes = await list.allInnerTexts();
-  await page.getByLabel(/I saved my recovery codes/).check();
+  await tick(page, /I saved my recovery codes/);
   await page.getByRole('button', { name: 'Continue to sign in' }).click();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Verification code').fill(codes[0]!.trim());
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill(codes[0]!.trim());
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect(page.locator('main h1')).toContainText('Invited');
   await page.goto('/settings');

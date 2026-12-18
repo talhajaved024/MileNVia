@@ -9,6 +9,8 @@ import { createQueryClient } from '@/app/query-client';
 import { Toaster } from '@/design-system/toast';
 import { TooltipProvider } from '@/design-system/tooltip';
 import { expectNoAxeViolations } from '@/test/axe';
+import { CatalogProvider } from '@/test/catalog';
+import { choose, picker, pickerInvalid, pickerOptions, pickerValue, queryPicker } from '@/test/pickers';
 import { PeopleTab } from './People';
 
 const CEO: Identity = {
@@ -56,10 +58,12 @@ function renderPeople(path = '/admin?tab=users') {
   const router = createMemoryRouter([{ path: '/admin', element: <PeopleTab /> }], { initialEntries: [path] });
   return render(
     <QueryClientProvider client={queryClient}>
+      <CatalogProvider>
       <TooltipProvider>
         <RouterProvider router={router} />
         <Toaster />
       </TooltipProvider>
+      </CatalogProvider>
     </QueryClientProvider>,
   );
 }
@@ -69,7 +73,6 @@ afterEach(() => {
   csrf.set(null);
 });
 
-const optionLabels = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
 
 describe('People by department (0.10.0)', () => {
   it('lists CEOs separately and each department from its own server-filtered query (axe clean)', async () => {
@@ -99,26 +102,27 @@ describe('People by department (0.10.0)', () => {
     renderPeople();
     fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invite a person' });
-    const department = within(dialog).getByLabelText(/Department/);
-    expect(department).toHaveValue('software'); // the open tab
-    const role = within(dialog).getByLabelText(/^Role/);
-    const specialty = within(dialog).getByLabelText(/Primary specialty/);
-    expect(optionLabels(role)).toEqual(['Choose a role', 'Manager Development', 'Team Lead', 'Senior Developer', 'Junior Developer', 'Trainee']);
-    fireEvent.change(role, { target: { value: 'senior' } });
-    fireEvent.change(specialty, { target: { value: 'backend' } });
+    const department = picker(dialog, 'Department');
+    expect(pickerValue(department)).toBe('Software Development'); // the open tab
+    const role = () => picker(dialog, 'Role');
+    const specialty = () => picker(dialog, 'Primary specialty');
+    expect(pickerValue(role())).toBe('Choose a role');
+    expect(await pickerOptions(role())).toEqual(['Manager Development', 'Team Lead', 'Senior Developer', 'Junior Developer', 'Trainee', 'Bug Reporter']);
+    await choose(role(), 'Senior Developer');
+    await choose(specialty(), 'Backend');
 
-    fireEvent.change(department, { target: { value: 'marketing' } });
-    expect(role).toHaveValue('');
-    expect(specialty).toHaveValue('');
-    expect(optionLabels(role)).toEqual(['Choose a role', 'Manager', 'Marketing Manager', 'Marketing Contributor']);
-    expect(optionLabels(specialty)).toEqual(['Not specified', 'Creative Design', 'Video Editing', 'Content Marketing', 'Paid Media', 'Web Development']);
+    await choose(department, 'Marketing');
+    expect(pickerValue(role())).toBe('Choose a role');
+    expect(pickerValue(specialty())).toBe('Not specified');
+    expect(await pickerOptions(role())).toEqual(['Manager', 'Marketing Manager', 'Marketing Contributor']);
+    expect(await pickerOptions(specialty())).toEqual(['Not specified', 'Creative Design', 'Video Editing', 'Content Marketing', 'Paid Media', 'Web Development']);
 
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Vic Video' } });
     fireEvent.change(within(dialog).getByLabelText(/^Email/), { target: { value: 'vic@example.test' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
     expect(await within(dialog).findByText('Choose a role.')).toBeInTheDocument(); // the cleared role is required again
-    fireEvent.change(role, { target: { value: 'marketing_contributor' } });
-    fireEvent.change(specialty, { target: { value: 'video_editing' } });
+    await choose(role(), 'Marketing Contributor');
+    await choose(specialty(), 'Video Editing');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
     await screen.findByRole('dialog', { name: 'Invitation link' });
     expect(calls.find((c) => c.path === '/users/invite')?.body).toEqual({ name: 'Vic Video', email: 'vic@example.test', domain: 'marketing', role: 'marketing_contributor', specialty: 'video_editing' });
@@ -132,12 +136,12 @@ describe('People by department (0.10.0)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Invite a person' });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'X' } });
     fireEvent.change(within(dialog).getByLabelText(/^Email/), { target: { value: 'x@example.test' } });
-    fireEvent.change(within(dialog).getByLabelText(/^Role/), { target: { value: 'junior' } });
+    await choose(picker(dialog, 'Role'), 'Junior Developer');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
-    await waitFor(() => expect(within(dialog).getByLabelText(/^Role/)).toHaveAttribute('aria-invalid', 'true'));
+    await waitFor(() => expect(pickerInvalid(picker(dialog, 'Role'))).toBe(true));
     next = 'INVALID_SPECIALTY';
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
-    await waitFor(() => expect(within(dialog).getByLabelText(/Primary specialty/)).toHaveAttribute('aria-invalid', 'true'));
+    await waitFor(() => expect(pickerInvalid(picker(dialog, 'Primary specialty'))).toBe(true));
   });
 
   it('keeps CEO invitations in the organization section, with no role or specialty choice', async () => {
@@ -145,8 +149,8 @@ describe('People by department (0.10.0)', () => {
     renderPeople();
     fireEvent.click(await screen.findByRole('button', { name: 'Invite CEO' }));
     const dialog = await screen.findByRole('dialog', { name: 'Invite a CEO' });
-    expect(within(dialog).queryByLabelText(/^Role/)).toBeNull();
-    expect(within(dialog).queryByLabelText(/specialty/i)).toBeNull();
+    expect(queryPicker(dialog, 'Role')).toBeNull();
+    expect(queryPicker(dialog, /specialty/i)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Co CEO' } });
     fireEvent.change(within(dialog).getByLabelText(/^Email/), { target: { value: 'co@example.test' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
@@ -176,7 +180,7 @@ describe('People by department (0.10.0)', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Change specialty/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Specialty for Sam Senior' });
     expect(within(dialog).getByText('Software Development')).toBeInTheDocument();
-    expect(optionLabels(within(dialog).getByLabelText(/Primary specialty/))).not.toContain('Video Editing');
+    expect(await pickerOptions(picker(dialog, 'Primary specialty'))).not.toContain('Video Editing');
   });
 
   it('does not crash against a pre-0.10 API that sends no domain (role decides)', async () => {
@@ -197,7 +201,7 @@ describe('Invitation delivery and resend (0.12.0, BE-INV-01)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Invite a person' });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Nia New' } });
     fireEvent.change(within(dialog).getByLabelText(/^Email/), { target: { value: email } });
-    fireEvent.change(within(dialog).getByLabelText(/^Role/), { target: { value: 'senior' } });
+    await choose(picker(dialog, 'Role'), 'Senior Developer');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
     return dialog;
   }
@@ -437,7 +441,7 @@ describe('CEO resets another person\'s two-factor (0.16.0)', () => {
     return screen.findByRole('menu');
   }
 
-  it('offers Reset two-factor only for enrolled people outside the CEO role', async () => {
+  it('offers Reset two-factor for enrolled people; whether a CEO account qualifies is the server\'s call (no role codes)', async () => {
     stubApi({ list: enrolled });
     renderPeople();
     expect(within(await openMenu('Software Development people', 'Sam Senior')).getByRole('menuitem', { name: /Reset two-factor/ })).toBeInTheDocument();
@@ -446,7 +450,8 @@ describe('CEO resets another person\'s two-factor (0.16.0)', () => {
     expect(within(await openMenu('Software Development people', 'Nia Noauth')).queryByRole('menuitem', { name: /Reset two-factor/ })).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    expect(within(await openMenu('Organization people', 'Cleo CEO')).queryByRole('menuitem', { name: /Reset two-factor/ })).toBeNull();
+    // Offered for a CEO row too: the server answers 409 CEO_FACTOR with its own copy, never a local role check.
+    expect(within(await openMenu('Organization people', 'Cleo CEO')).getByRole('menuitem', { name: /Reset two-factor/ })).toBeInTheDocument();
   });
 
   it('asks for the CEO password, shows a wrong password on the field, then sends the row version (axe clean)', async () => {
@@ -470,5 +475,42 @@ describe('CEO resets another person\'s two-factor (0.16.0)', () => {
     const write = calls.filter((c) => c.method === 'POST').at(-1);
     expect(write?.path).toBe('/users/s1/mfa-reset');
     expect(write?.body).toEqual({ expectedVersion: 4, password: 'ceo password 1' });
+  });
+});
+
+describe('Bug Reporter accounts (0.20.0)', () => {
+  it('inviting a Bug Reporter hides and clears the specialty and sends none', async () => {
+    const calls = stubApi({ write: () => json(200, { id: 'n3', token: 't', expiresAt: Date.now() + 1e6, delivery: 'manual' }) });
+    renderPeople();
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Invite a person' });
+    await choose(picker(dialog, 'Role'), 'Senior Developer');
+    await choose(picker(dialog, 'Primary specialty'), 'Backend');
+    await choose(picker(dialog, 'Role'), 'Bug Reporter');
+    expect(queryPicker(dialog, 'Primary specialty')).toBeNull();
+    expect(within(dialog).getByText(/Bug Reporter has no specialty and never receives assigned work/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Rae Reporter' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Email/), { target: { value: 'rae@example.test' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
+    await screen.findByRole('dialog', { name: 'Invitation link' });
+    expect(calls.find((c) => c.path === '/users/invite')?.body).toEqual({ name: 'Rae Reporter', email: 'rae@example.test', domain: 'software', role: 'bug_reporter' });
+  });
+
+  it('a reporter row offers no specialty; a role change explains memberships and shows REMOVE_MEMBERSHIP_FIRST', async () => {
+    stubApi({
+      list: (domain) => (domain === 'software' ? [user({ id: 'b1', name: 'Rae Reporter', role: 'bug_reporter', domain: 'software', version: 2 })] : (PEOPLE[domain ?? ''] ?? [])),
+      write: () => apiError(409, 'REMOVE_MEMBERSHIP_FIRST'),
+    });
+    renderPeople();
+    const software = await screen.findByRole('list', { name: 'Software Development people' });
+    expect(within(software).getByText('Bug Reporter')).toBeInTheDocument();
+    fireEvent.pointerDown(within(software).getByRole('button', { name: 'Actions for Rae Reporter' }), { button: 0, ctrlKey: false });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: /specialty/i })).toBeNull();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Junior Developer' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Make Rae Reporter Junior Developer?' });
+    expect(within(confirm).getByText(/Remove them from every active project first/)).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole('button', { name: /Change role|Confirm|Make/ }));
+    expect(await screen.findByText(/Remove them from every active project, then change the role/)).toBeInTheDocument();
   });
 });

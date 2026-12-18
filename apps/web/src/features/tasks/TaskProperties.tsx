@@ -1,22 +1,27 @@
 import { Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { PRIORITIES, type Member, type Project, REVIEWER_ROLES, type Task, TASK_TYPES } from '@/api/contract';
+import type { Member, Project, Task } from '@/api/contract';
+import { useCatalog } from '@/api/lookups';
 import { fieldErrors } from '@/api/errors';
 import { flattenPages, useEditTask } from '@/api/queries';
 import { useMilestones, useSprints } from '@/api/planning';
 import { useCreateLabel, usePlanTask, useProjectLabels, useTagTask, useTaskLabels } from '@/api/tasks-extra';
+import { Checkbox, SwatchRadioGroup } from '@/design-system/checkbox';
+import { CommitDateField } from '@/design-system/date-field';
+import { ComboField } from '@/design-system/combo';
+import { ChoiceField } from '@/design-system/choice';
+import { catalogChoices, withNone } from '@/design-system/catalog-choices';
 import { Button } from '@/design-system/button';
 import { Dialog, DialogContent } from '@/design-system/dialog';
-import { Field, Input, Select } from '@/design-system/field';
+import { Field, Input } from '@/design-system/field';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/design-system/menu';
 import { toast } from '@/design-system/toast';
 import { formatDate, formatMinutes, parseDuration } from '@/lib/format';
-import { PRIORITY_META, PriorityBadge, TYPE_META } from './meta';
+import { PriorityBadge } from './meta';
 import { CommitInput, Person, reportWriteError, useTaskHref } from './shared';
 import { TaskStateMenu } from './TaskStateMenu';
 
-const selectSm = 'h-8 text-sm';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -36,6 +41,7 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
   const busy = edit.isPending || plan.isPending;
   const memberList = [...members.values()].sort((a, b) => a.name.localeCompare(b.name));
   const href = useTaskHref();
+  const catalog = useCatalog();
 
   const doPlan = (patch: Omit<Parameters<typeof plan.mutate>[0], 'expectedVersion'>, what: string) =>
     plan.mutate({ expectedVersion: t.version, ...patch }, { onSuccess: () => toast.success(`${what} updated`), onError: (e) => reportWriteError(e, `${what} not saved`) });
@@ -54,19 +60,15 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Type">
         {t.canEdit ? (
-          <Select aria-label="Type" className={selectSm} value={t.type} disabled={busy} onChange={(e) => doEdit({ type: e.target.value as Task['type'] }, 'Type')}>
-            {TASK_TYPES.map((type) => <option key={type} value={type}>{TYPE_META[type].label}</option>)}
-          </Select>
+          <ChoiceField label="Type" hideLabel size="sm" value={t.type} disabled={busy} options={catalogChoices(catalog, 'taskTypes', { current: t.type })} onChange={(code) => doEdit({ type: code as Task['type'] }, 'Type')} />
         ) : (
-          <span className="inline-block pt-1.5">{TYPE_META[t.type].label}</span>
+          <span className="inline-block pt-1.5">{catalog.label('taskTypes', t.type)}</span>
         )}
       </Row>
 
       <Row label="Priority">
         {t.canAssign ? (
-          <Select aria-label="Priority" className={selectSm} value={t.priority} disabled={busy} onChange={(e) => doPlan({ priority: e.target.value as Task['priority'] }, 'Priority')}>
-            {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_META[p].label}</option>)}
-          </Select>
+          <ChoiceField label="Priority" hideLabel size="sm" value={t.priority} disabled={busy} options={catalogChoices(catalog, 'taskPriorities', { current: t.priority })} onChange={(code) => doPlan({ priority: code as Task['priority'] }, 'Priority')} />
         ) : (
           <span className="inline-block pt-1"><PriorityBadge priority={t.priority} /></span>
         )}
@@ -74,10 +76,8 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Assignee">
         {t.canAssign ? (
-          <Select aria-label="Assignee" className={selectSm} value={t.assigneeId ?? ''} disabled={busy} onChange={(e) => doPlan({ assigneeId: e.target.value || null }, 'Assignee')}>
-            <option value="">Unassigned</option>
-            {memberList.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </Select>
+          <ComboField label="Assignee" hideLabel size="sm" value={t.assigneeId ?? ''} disabled={busy} onChange={(id) => doPlan({ assigneeId: id || null }, 'Assignee')}
+            options={withNone('Unassigned', memberList.filter((m) => catalog.canBeAssignee(m.role) || m.id === t.assigneeId).map((m) => ({ id: m.id, label: m.name })))} />
         ) : (
           <span className="inline-block pt-1"><Person id={t.assigneeId} members={members} empty="Unassigned" /></span>
         )}
@@ -85,10 +85,8 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Reviewer">
         {t.canAssign ? (
-          <Select aria-label="Reviewer" className={selectSm} value={t.reviewerId ?? ''} disabled={busy} onChange={(e) => doPlan({ reviewerId: e.target.value || null }, 'Reviewer')}>
-            <option value="">No reviewer</option>
-            {memberList.filter((m) => REVIEWER_ROLES.includes(m.role)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </Select>
+          <ComboField label="Reviewer" hideLabel size="sm" value={t.reviewerId ?? ''} disabled={busy} onChange={(id) => doPlan({ reviewerId: id || null }, 'Reviewer')}
+            options={withNone('No reviewer', memberList.filter((m) => catalog.canBeReviewer(m.role) || m.id === t.reviewerId).map((m) => ({ id: m.id, label: m.name })))} />
         ) : (
           <span className="inline-block pt-1"><Person id={t.reviewerId} members={members} empty="No reviewer" /></span>
         )}
@@ -100,7 +98,7 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Due date">
         {t.canSetDates ? (
-          <CommitInput type="date" label="Due date" value={t.dueDate ?? ''} disabled={busy} onCommit={(v) => doPlan({ dueDate: v || null }, 'Due date')}
+          <CommitDateField label="Due date" value={t.dueDate ?? ''} disabled={busy} onCommit={(v) => doPlan({ dueDate: v || null }, 'Due date')}
             validate={(v) => (v && t.startDate && v < t.startDate ? 'Due date cannot be before the start date.' : null)} />
         ) : (
           <span className="inline-block pt-1.5 tabular">{formatDate(t.dueDate)}</span>
@@ -109,7 +107,7 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Start date">
         {t.canSetDates && t.canEdit ? (
-          <CommitInput type="date" label="Start date" value={t.startDate ?? ''} disabled={busy} onCommit={(v) => doEdit({ startDate: v || null }, 'Start date')}
+          <CommitDateField label="Start date" value={t.startDate ?? ''} disabled={busy} onCommit={(v) => doEdit({ startDate: v || null }, 'Start date')}
             validate={(v) => (v && t.dueDate && v > t.dueDate ? 'Start date cannot be after the due date.' : null)} />
         ) : (
           <span className="inline-block pt-1.5 tabular">{formatDate(t.startDate)}</span>
@@ -128,10 +126,9 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Sprint">
         {t.canAssign ? (
-          <Select aria-label="Sprint" className={selectSm} value={t.sprintId ?? ''} disabled={busy || sprints.isPending} onChange={(e) => doPlan({ sprintId: e.target.value || null }, 'Sprint')}>
-            <option value="">No sprint</option>
-            {openSprints.map((s) => <option key={s.id} value={s.id}>{s.name}{s.state === 'active' ? ' (active)' : s.state === 'closed' ? ' (closed)' : ''}</option>)}
-          </Select>
+          <ChoiceField label="Sprint" hideLabel size="sm" value={t.sprintId ?? ''} disabled={busy || sprints.isPending} onChange={(id) => doPlan({ sprintId: id || null }, 'Sprint')}
+            placeholder={sprints.isPending ? 'Loading…' : 'Choose…'}
+            options={withNone('No sprint', openSprints.map((s) => ({ id: s.id, label: s.name, description: s.state === 'active' || s.state === 'closed' ? catalog.label('sprintStates', s.state) : undefined })))} />
         ) : (
           <span className="inline-block pt-1.5">{sprintName(t.sprintId)}</span>
         )}
@@ -139,10 +136,9 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Milestone">
         {t.canAssign ? (
-          <Select aria-label="Milestone" className={selectSm} value={t.milestoneId ?? ''} disabled={busy || milestones.isPending} onChange={(e) => doPlan({ milestoneId: e.target.value || null }, 'Milestone')}>
-            <option value="">No milestone</option>
-            {flattenPages(milestones.data).map((m) => <option key={m.id} value={m.id}>{m.title} · {formatDate(m.dueDate)}</option>)}
-          </Select>
+          <ChoiceField label="Milestone" hideLabel size="sm" value={t.milestoneId ?? ''} disabled={busy || milestones.isPending} onChange={(id) => doPlan({ milestoneId: id || null }, 'Milestone')}
+            placeholder={milestones.isPending ? 'Loading…' : 'Choose…'}
+            options={withNone('No milestone', flattenPages(milestones.data).map((m) => ({ id: m.id, label: m.title, description: formatDate(m.dueDate) })))} />
         ) : (
           <span className="inline-block pt-1.5">{milestoneName(t.milestoneId)}</span>
         )}
@@ -154,10 +150,7 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
 
       <Row label="Review">
         {t.canSetReviewRequired ? (
-          <label className="inline-flex items-center gap-2 pt-1.5">
-            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={t.reviewRequired} disabled={busy} onChange={(e) => doEdit({ reviewRequired: e.target.checked }, 'Review requirement')} />
-            Required before done
-          </label>
+          <Checkbox className="pt-1.5" checked={t.reviewRequired} disabled={busy} onChange={(on) => doEdit({ reviewRequired: on }, 'Review requirement')}>Required before done</Checkbox>
         ) : (
           <span className="inline-block pt-1.5">{t.reviewRequired ? 'Required before done' : 'Not required'}</span>
         )}
@@ -180,7 +173,6 @@ export function TaskProperties({ task: t, project, members }: { task: Task; proj
   );
 }
 
-const LABEL_COLORS = ['#4f46e5', '#0369a1', '#15803d', '#a16207', '#c0262d', '#7c3aed', '#be185d', '#475569'];
 
 function TaskLabels({ task: t, project }: { task: Task; project: Project | undefined }) {
   const labels = useTaskLabels(t.id);
@@ -227,9 +219,12 @@ function TaskLabels({ task: t, project }: { task: Task; project: Project | undef
 
 function CreateLabelDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const create = useCreateLabel(projectId);
+  // Colours from the catalog (`labelColors`); none is preselected, the person chooses one.
+  const colors = useCatalog().options('labelColors');
   const [name, setName] = useState('');
-  const [color, setColor] = useState(LABEL_COLORS[0] ?? '#4f46e5');
+  const [color, setColor] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [colorError, setColorError] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -247,6 +242,7 @@ function CreateLabelDialog({ projectId, onClose }: { projectId: string; onClose:
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return setError('Enter a label name.');
+            if (!colors.some((c) => c.code === color)) return setColorError('Choose a colour.');
             create.mutate(
               { name: name.trim(), color },
               {
@@ -259,18 +255,8 @@ function CreateLabelDialog({ projectId, onClose }: { projectId: string; onClose:
           <Field label="Name" required error={error}>
             {(p) => <Input {...p} value={name} maxLength={200} autoFocus onChange={(e) => { setName(e.target.value); setError(null); }} />}
           </Field>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Colour</legend>
-            <div className="flex flex-wrap gap-2">
-              {LABEL_COLORS.map((c) => (
-                <label key={c} className="relative">
-                  <input type="radio" name="label-color" value={c} checked={color === c} onChange={() => setColor(c)} className="peer sr-only" />
-                  <span className="block size-7 rounded-full border-2 border-transparent ring-offset-2 ring-offset-surface peer-checked:ring-2 peer-checked:ring-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent" style={{ backgroundColor: c }} />
-                  <span className="sr-only">{c}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <SwatchRadioGroup label="Colour" required error={colorError} value={color} onChange={(code) => { setColor(code); setColorError(null); }}
+            options={colors.map((c) => ({ id: c.code, label: c.label, color: c.code }))} />
         </form>
       </DialogContent>
     </Dialog>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
 import { useLiveState, useLiveUpdates } from '@/api/live';
 import { UpdateBanner, useAppUpdate } from '@/app/app-update';
+import { LookupsGate } from '@/app/LookupsGate';
 import { usePreferences } from '@/app/preferences';
 import { useAccess } from '@/auth/access';
 import { useIdentity, useSession } from '@/auth/session';
@@ -28,7 +29,16 @@ function useAdoptServerPreferences() {
   }, [server, update]);
 }
 
+/** The signed-in app, rendered once the database catalog (contract 0.21.0) is available. */
 export function AppShell() {
+  return (
+    <LookupsGate>
+      <Shell />
+    </LookupsGate>
+  );
+}
+
+function Shell() {
   const { sidebarCollapsed, update } = usePreferences();
   const isLaptop = useMediaQuery(MQ.laptop);
   const newBuild = useAppUpdate();
@@ -36,7 +46,8 @@ export function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Contract 0.9.0: dashboard and search are software-department features. 0.14.0: notifications and the live stream
   // serve each department its own events (the CEO gets both).
-  const { software, marketing } = useAccess();
+  // 0.20.0: a Bug Reporter has neither: no dashboard, search, shortcuts, notifications or live stream.
+  const { software, marketing, bugs } = useAccess();
   const { id: userId } = useIdentity();
   // One authenticated SSE stream per session: resync → refetch visible queries; task.changed / marketing.changed →
   // invalidate the affected views.
@@ -93,7 +104,7 @@ export function AppShell() {
           <UserMenu />
         </header>
         <UpdateBanner build={newBuild} />
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-16 focus:outline-none md:pb-0">
+        <main id="main" tabIndex={-1} className={`min-w-0 flex-1 focus:outline-none md:pb-0 ${bugs ? '' : 'pb-16'}`}>
           <Outlet />
         </main>
       </div>

@@ -15,7 +15,9 @@ export type StaffingAction = 'add' | 'share' | 'approval';
  * How the Add member picker treats a candidate. Mirrors the server-evaluated `canShareStaff` capability only for
  * presentation; the server rechecks the count at write time (409 STAFFING_APPROVAL_REQUIRED).
  */
-export function staffingAction(project: Pick<Project, 'canShareStaff'>, candidate: Pick<Candidate, 'activeProjectCount'>): StaffingAction {
-  if (candidate.activeProjectCount <= 0) return 'add';
+export function staffingAction(project: Pick<Project, 'canShareStaff'>, candidate: Pick<Candidate, 'activeProjectCount'>, takesWork = true): StaffingAction {
+  // `takesWork`: the catalog's `canBeAssignee` for the candidate's role. Someone who is never given work (a Bug
+  // Reporter) carries no workload, so belonging to other projects never needs a shared assignment.
+  if (candidate.activeProjectCount <= 0 || !takesWork) return 'add';
   return project.canShareStaff ? 'share' : 'approval';
 }

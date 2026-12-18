@@ -1,4 +1,5 @@
 import { CornerDownRight, MessageSquare, Reply } from 'lucide-react';
+import { useCatalog } from '@/api/lookups';
 import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import type { Comment, Member } from '@/api/contract';
 import { flattenPages, newIdempotencyKey, useAddComment, useComments } from '@/api/queries';
@@ -48,13 +49,15 @@ function Composer({
   const ref = useRef<HTMLTextAreaElement>(null);
   const keyRef = useRef(newIdempotencyKey());
   const listId = useId();
+  const catalog = useCatalog();
   useReportDirty(`comment-${taskId}-${parentId ?? 'root'}`, draft.trim().length > 0);
 
   const options = useMemo(() => {
     if (!suggest) return [];
     const q = suggest.query.toLowerCase();
-    return [...members.values()].filter((m) => m.name.toLowerCase().includes(q)).slice(0, 6);
-  }, [members, suggest]);
+    // Only people the catalog marks as able to take work are offered (a Bug Reporter cannot open tasks).
+    return [...members.values()].filter((m) => catalog.canBeAssignee(m.role) && m.name.toLowerCase().includes(q)).slice(0, 6);
+  }, [members, suggest, catalog]);
   const current = Math.min(active, Math.max(0, options.length - 1));
 
   const pick = (m: Member) => {

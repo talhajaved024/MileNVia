@@ -3,7 +3,8 @@
 Originating agent: **Claude Code (frontend)**. Resolver: **Codex** (contract owner). Claude verifies the resulting
 browser behavior. Severity: Critical / High / Medium / Low.
 
-Contract observed: `packages/contracts/openapi.yaml` **0.16.0** (sha256 `8a5d25566107ef3f…` LF; generated types
+Latest contract observed: **0.21.1** (2026-12-18, see the sync checks below the status summary; 0.20.0 the same day). Earlier header:
+`packages/contracts/openapi.yaml` **0.16.0** (sha256 `8a5d25566107ef3f…` LF; generated types
 `4f85c512acbdd406…`, 105 operations), 2026-12-11: forgot password `POST /auth/forgot-password`, CEO two-factor reset
 `POST /users/{user}/mfa-reset`, `User.mfaEnrolled` (BE-AUTH-08). 0.15.0 (sha256 `4b2a6acad21d4b69…`) earlier the same
 day: self-service two-factor reset `POST /auth/mfa/reset` (BE-AUTH-07).
@@ -38,6 +39,8 @@ from the current repository on a **fresh** database created with Codex's seeding
 | HR-0014 | Invited accounts are indistinguishable from deactivated ones in `User` | Low | **OPEN, display addressed** (0.12.0): pending rows are identified by `canResendInvite`; whether role/specialty/reset actions are permitted for invitees is still unstated |
 | HR-0015 | No capability flag for transferring a marketing brand | Low | **RESOLVED** (0.11.0, `Identity.canOverseeMarketing`) |
 | HR-0016 | A marker sent without a usable cookie answers `SESSION_REPLACED` instead of `UNAUTHENTICATED` | Low | **OPEN** (0.13.0) |
+| HR-0017 | CSV export jobs fail on a long-running development API; the cause is not reported | Medium | **OPEN** (observed on 0.20.0, `backend/bug-reporter`) |
+| HR-0018 | Eligibility the catalog does not carry yet: project owner, factor reset, analytics scope | Medium | **OPEN** (0.21.1) |
 
 Note (not a request): a Manager who is a project member but not its manager receives 404 on the project. This matches the
 spec §05 matrix ("Read project: Managed"), so the UI's member picker may list managers whose membership does not grant them access.
@@ -45,6 +48,78 @@ spec §05 matrix ("Read project: Managed"), so the UI's member picker may list m
 ---
 
 Two requests are open as of contract 0.13.0: **HR-0014** (Low, 0.8.0; display part addressed by `User.canResendInvite` in 0.12.0) and **HR-0016** (Low, new). HR-0015 is resolved by `Identity.canOverseeMarketing` (0.11.0).
+
+## Sync check: 2026-12-18, contracts 0.21.0 and 0.21.1 (database-backed choices, `GET /lookups`)
+
+Observed in the uncommitted working tree on `backend/bug-reporter`: `packages/contracts/openapi.yaml` **0.21.1**
+(sha256 `9b6b9d1e3362e2fa…`, 111 operations; generated types `2f018ac4117780d5…`; package `@pm/contracts` 0.21.1),
+migrations `017-lookups.sql` and `018-calendar-lookups.sql`, read with `docs/backend/claude-lookups.md` and
+`docs/backend/api-handoff.md` (0.21.1 adds the optional `reportRanges` and `weekdays` groups). Nothing was regenerated.
+`npm run typecheck` PASS after the migration below.
+
+Built against it (see `status.md`, slice FE-LOOKUPS): one `GET /lookups` per identity (`src/api/lookups.ts`,
+`src/app/LookupsGate.tsx`), and every production list, label, order, limit, file type and role-eligibility choice moved
+to it. The constants that used to replicate this vocabulary in `src/api/contract.ts`, `badge.tsx`, `meta.tsx`,
+`tasks-extra.ts` and `lib/timezones.ts` (browser time zones with a fallback list) are deleted. ESLint now refuses the
+contract fixture and the test catalog in production code. The `/lookups` response matched the fixture in shape in every
+real-API check.
+
+Note for the owner (not a request): the API has no write operation for lookups, so the browser check changes the real
+`/lookups` response in flight. A direct database edit was not made, because the UI side never touches SQLite
+(CLAUDE.md); it needs your go-ahead (or a Codex admin path).
+
+### HR-0018: Eligibility the catalog does not carry yet (Medium)
+
+The catalog's role metadata covers specialty, reviewer and assignee eligibility. Three choices the UI used to make
+from role codes have no server data, so the UI now offers the wider set and lets the server decide:
+
+1. **Project owner** (`createProject`/`editProject` `ownerId`): the API accepts only `ceo` and `manager`
+   (`domain.mjs` `projectFields`) and answers 404 for anyone else. The CEO's owner picker now lists every active person
+   with their catalog role label, and a 404 is shown on the field. **Requested:** a role flag such as
+   `canOwnProjects` in `Lookups.roles` (or a `purpose=owner` user query). The Team Lead is no longer chosen in the
+   create dialog; the overview's Team Lead control already uses the server-scoped `member-candidates?purpose=lead`.
+2. **Two-factor reset** (`POST /users/{user}/mfa-reset`): the API refuses CEO accounts with 409 `CEO_FACTOR`. People
+   now offers the action for every enrolled account except the signed-in CEO, and shows the `CEO_FACTOR` copy.
+   **Requested:** `User.canResetFactor` (like `canResendInvite`).
+3. **Analytics scope**: juniors, trainees and marketing contributors see only their own work. The page used to word
+   that from role codes; it now words it from the rows (only the signed-in person's row means "Your work").
+   **Requested (Low):** a `scope: own | visible` field on `TaskAnalytics`.
+
+## Sync check: 2026-12-18, contract 0.20.0 (Bug Reporter and the six-box two-factor challenge)
+
+Observed on the local branch `backend/bug-reporter`: `packages/contracts/openapi.yaml` **0.20.0** (sha256
+`43c62db7d823dc06…`, contract commit `fd9b73e`; backend scope commit `3453f4f`), read with
+`docs/backend/claude-bugs-and-totp.md` and `docs/backend/api-handoff.md`. Nothing was regenerated. `npm run typecheck`
+first failed with 3 errors (the exhaustive `ROLES` list and the two role-label maps lacked `bug_reporter`); fixed in
+`src/api/contract.ts` and `src/design-system/badge.tsx`, typecheck PASS since.
+
+Built against it (see `status.md`): the Bugs-only workspace (`bugProjects`, `myBugReports`, `reportBug` as one multipart
+request with a draft-scoped `Idempotency-Key`), Bug Reporter invitation and role changes in People
+(`REMOVE_MEMBERSHIP_FIRST`), reporters in Add member and kept out of assignee, reviewer, filter and mention pickers,
+image attachments on tasks, and the six-box challenge with a separate recovery-code mode. The server behaviour matched
+the handoff in every real-API check; no contract gap blocks the slice.
+
+Note for the owner (not a request): `npm run dev` loads the repository `.env`. With `GMAIL_USER` and
+`GMAIL_APP_PASSWORD` set there, invitations made by browser tests are sent as real email. On 2026-12-18 the first test
+run sent three or four invitations to `@example.test` addresses (a reserved domain, so nothing is delivered; bounce
+notices may arrive). Later runs used `node apps/api/dev.mjs` with those two variables removed, which gives manual
+links.
+
+### HR-0017: CSV export jobs fail on a long-running development API; the cause is not reported (Medium)
+
+Observed on 2026-12-18 with `node apps/api/dev.mjs` on a fresh `PM_DEV_DIR`. Early in the session
+`features.spec.ts › reports metrics and asynchronous CSV export download` passed. About 30 minutes later, on the same
+API process, every new export failed. This reproduces through the API alone, with no UI involved: the CEO creates a
+project and one task, then calls `POST /projects/{id}/exports`, which answers 202 `queued`, and within a second
+`GET /jobs/{id}` answers `failed`. `apps/api/jobs.mjs` catches the worker error without logging it, so the cause is
+not visible. The two likely candidates are `export-worker.mjs` throwing "Export authorization changed" (a
+`visibility_version` mismatch) and the worker failing to open the database. The frontend shows "Export failed · Try
+again" as designed. **Requested:** log the job failure reason (without user data), find the cause, and add a
+regression test that runs exports after the API has been up for some time and after other projects' memberships
+change. The Bug Reporter branch did not change the export files (`git log` shows `35affc5` as the last change).
+2026-12-18, contract 0.21.1: the same export test **passed** in `npm run test:browser`, where the API process is fresh
+and lives only for the run (see `status.md`). This is consistent with the failure needing a long-running process. The
+request stays open.
 
 ## Resolved requests (kept for traceability)
 

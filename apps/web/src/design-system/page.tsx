@@ -10,7 +10,7 @@ export function PageHeader({ title, description, actions, children, className }:
           <h1 className="truncate text-xl font-semibold tracking-[-0.01em] md:text-2xl">{title}</h1>
           {description ? <div className="mt-0.5 text-sm text-muted">{description}</div> : null}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       {children}
     </header>

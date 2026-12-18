@@ -1,4 +1,6 @@
-import { Download, FileText, Link2, Pause, Play, Plus, Upload } from 'lucide-react';
+import { Download, FileText, ImageIcon, Link2, Pause, Play, Plus, Upload } from 'lucide-react';
+import { fromDate, parseDateTime, toCalendarDateTime, toZoned } from '@internationalized/date';
+import { useCatalog } from '@/api/lookups';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { saveBlob, api } from '@/api/client';
@@ -6,7 +8,6 @@ import type { Member, Project, Task } from '@/api/contract';
 import { isApiError } from '@/api/errors';
 import { flattenPages, newIdempotencyKey, useEditTask, useTasks } from '@/api/queries';
 import {
-  ATTACHMENT_MAX_BYTES,
   useAddChecklistItem,
   useAddDependency,
   useAttachments,
@@ -22,6 +23,8 @@ import {
   useUploadAttachment,
 } from '@/api/tasks-extra';
 import { useIdentity } from '@/auth/session';
+import { Checkbox } from '@/design-system/checkbox';
+import { DateTimeField } from '@/design-system/date-field';
 import { StatusChip } from '@/design-system/badge';
 import { Button, IconButton } from '@/design-system/button';
 import { Field, Input, Textarea } from '@/design-system/field';
@@ -117,16 +120,14 @@ export function TaskChecklist({ task: t }: { task: Task }) {
         <ul className="flex flex-col">
           {items.map((item) => (
             <li key={item.id}>
-              <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-1 hover:bg-surface-2">
-                <input
-                  type="checkbox"
-                  className="size-4 shrink-0 accent-[var(--accent)]"
-                  checked={item.checked}
-                  disabled={!t.canEdit}
-                  onChange={(e) => check.mutate({ itemId: item.id, expectedVersion: item.version, checked: e.target.checked }, { onError: (err) => reportWriteError(err, 'Checklist not updated') })}
-                />
+              <Checkbox
+                className="flex min-h-9 w-full rounded-md px-1 hover:bg-surface-2"
+                checked={item.checked}
+                disabled={!t.canEdit}
+                onChange={(checked) => check.mutate({ itemId: item.id, expectedVersion: item.version, checked }, { onError: (err) => reportWriteError(err, 'Checklist not updated') })}
+              >
                 <span className={item.checked ? 'text-muted line-through' : undefined}>{item.text}</span>
-              </label>
+              </Checkbox>
             </li>
           ))}
           {items.length === 0 && !t.canEdit ? <li className="text-sm text-muted">No checklist items.</li> : null}
@@ -264,11 +265,17 @@ export function TaskAttachments({ task: t }: { task: Task }) {
   const input = useRef<HTMLInputElement>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const items = flattenPages(list.data);
+  const catalog = useCatalog();
+  const types = catalog.lookups.taskAttachmentTypes;
+  const maxBytes = catalog.limits.taskFileMaxBytes;
+  const typeNames = types.map((t) => t.label).join(', ');
 
   const onFile = (file: File | undefined) => {
     if (!file) return;
-    if (file.size > ATTACHMENT_MAX_BYTES) return toast.error('File too large', 'Attachments can be up to 1 MB.');
-    if (!(file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt'))) return toast.error('Unsupported file type', 'Only plain-text (.txt) files can be attached.');
+    // Types and size come from the catalog (contract 0.21.0); the server re-checks every upload.
+    if (file.size > maxBytes) return toast.error('File too large', `Attachments can be up to ${formatBytes(maxBytes)}.`);
+    const name = file.name.toLowerCase();
+    if (!types.some((t) => file.type === t.code || t.extensions.some((x) => name.endsWith(x)))) return toast.error('Unsupported file type', `Attach ${typeNames} files only.`);
     upload.mutate(file, {
       onSuccess: (a) => toast.success(`${a.name} attached`),
       onError: (e) => toast.fromError(e, isApiError(e, 'validation') ? 'File rejected' : 'Upload failed'),
@@ -293,7 +300,7 @@ export function TaskAttachments({ task: t }: { task: Task }) {
       meta={items.length ? String(items.length) : undefined}
       actions={t.canEdit ? (
         <>
-          <input ref={input} type="file" accept=".txt,text/plain" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={input} type="file" accept={catalog.accept(types)} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
           <Button size="sm" variant="ghost" loading={upload.isPending} onClick={() => input.current?.click()}><Upload aria-hidden="true" /> Upload</Button>
         </>
       ) : null}
@@ -302,7 +309,8 @@ export function TaskAttachments({ task: t }: { task: Task }) {
         <ul className="rounded-lg border border-border">
           {items.map((a) => (
             <li key={a.id} className="flex min-h-10 items-center gap-2.5 border-b border-border px-2 last:border-0">
-              <FileText className="size-4 shrink-0 text-muted" aria-hidden="true" />
+              {/* 0.20.0: bug reports can carry a PNG/JPEG screenshot; it downloads like any file, never rendered inline. */}
+              {a.contentType === 'text/plain' ? <FileText className="size-4 shrink-0 text-muted" aria-hidden="true" /> : <ImageIcon className="size-4 shrink-0 text-muted" aria-hidden="true" />}
               <span className="min-w-0 flex-1 truncate">{a.name}</span>
               <span className="shrink-0 text-xs text-muted tabular">{formatBytes(a.size)}</span>
               <IconButton label={`Download ${a.name}`} icon={<Download />} size="sm" disabled={downloading === a.id} onClick={() => void download(a.id, a.name)} />
@@ -310,7 +318,7 @@ export function TaskAttachments({ task: t }: { task: Task }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">No attachments.{t.canEdit ? ' Plain-text files up to 1 MB.' : ''}</p>
+        <p className="text-sm text-muted">No attachments.{t.canEdit ? ` ${typeNames} files up to ${formatBytes(maxBytes)}.` : ''}</p>
       )}
     </DetailSection>
   );
@@ -320,9 +328,18 @@ export function TaskAttachments({ task: t }: { task: Task }) {
 function pad(n: number) {
   return String(n).padStart(2, '0');
 }
-function toLocalInput(ms: number) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** An instant as `YYYY-MM-DDTHH:mm` wall time in `zone` (the profile zone, which the entry list also uses). */
+function toZoneInput(ms: number, zone: string) {
+  return toCalendarDateTime(fromDate(new Date(ms), zone)).toString().slice(0, 16);
+}
+
+/** Wall time in `zone` to an instant; null when the time does not exist there (clocks go forward) or is malformed. */
+function fromZoneInput(value: string, zone: string): number | null {
+  try {
+    return toZoned(parseDateTime(value), zone, 'reject').toDate().getTime();
+  } catch {
+    return null;
+  }
 }
 
 export function TaskTime({ task: t, members }: { task: Task; members: Map<string, Member> }) {
@@ -332,7 +349,7 @@ export function TaskTime({ task: t, members }: { task: Task; members: Map<string
   const { start, stop } = useTimer(t.id);
   const [runningSince, setRunningSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [startedAt, setStartedAt] = useState(() => toLocalInput(Date.now() - 3_600_000));
+  const [startedAt, setStartedAt] = useState(() => toZoneInput(Date.now() - 3_600_000, identity.timezone));
   const [duration, setDuration] = useState('1h');
   const [error, setError] = useState<string | null>(null);
   const keyRef = useRef(newIdempotencyKey());
@@ -385,9 +402,10 @@ export function TaskTime({ task: t, members }: { task: Task; members: Map<string
           onSubmit={(e) => {
             e.preventDefault();
             const minutes = parseDuration(duration);
-            const begin = new Date(startedAt).getTime();
+            const begin = startedAt ? fromZoneInput(startedAt, identity.timezone) : null;
             if (!minutes || minutes <= 0) return setError('Enter a duration like 1h 30m.');
-            if (!Number.isFinite(begin)) return setError('Choose when the work started.');
+            if (!startedAt) return setError('Choose when the work started.');
+            if (begin === null) return setError(`That time does not exist in ${identity.timezone} (the clocks change). Choose another time.`);
             if (begin + minutes * 60_000 > Date.now() + 60_000) return setError('Time cannot end in the future.');
             setError(null);
             log.mutate({ startedAt: begin, endedAt: begin + minutes * 60_000, idempotencyKey: keyRef.current }, {
@@ -396,7 +414,7 @@ export function TaskTime({ task: t, members }: { task: Task; members: Map<string
             });
           }}
         >
-          <Field label="Started" error={error}>{(p) => <Input {...p} type="datetime-local" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} className="h-8" />}</Field>
+          <DateTimeField label="Started" size="sm" error={error} timeZoneLabel={identity.timezone} value={startedAt} onChange={(v) => { setStartedAt(v); setError(null); }} />
           <Field label="Duration">{(p) => <Input {...p} value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="1h 30m" className="h-8" />}</Field>
           <Button size="sm" type="submit" loading={log.isPending}>Log time</Button>
         </form>

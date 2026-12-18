@@ -15,6 +15,11 @@ export interface DepartmentAccess {
    * manager picker and brand transfer.
    */
   overseeMarketing: boolean;
+  /**
+   * Bugs-only workspace (contract 0.20.0, Bug Reporter): report bugs into the projects the person belongs to, nothing
+   * else. Takes precedence over every other workspace.
+   */
+  bugs: boolean;
 }
 
 /**
@@ -23,10 +28,13 @@ export interface DepartmentAccess {
  * pre-0.9 account) and missing marketing flags mean no marketing access. This only shapes navigation; every
  * request is authorized by the server, which answers 403/404 otherwise.
  */
-export function departmentAccess(identity: Pick<Identity, 'canAccessSoftware' | 'canAccessMarketing' | 'canManageMarketing' | 'canManageUsers' | 'canOverseeMarketing'>): DepartmentAccess {
+export function departmentAccess(identity: Pick<Identity, 'canAccessSoftware' | 'canAccessMarketing' | 'canManageMarketing' | 'canManageUsers' | 'canOverseeMarketing' | 'canReportBugs'>): DepartmentAccess {
+  // A reporter has neither standard workspace (the server sends both flags false); never fall back to software for it.
+  const bugs = identity.canReportBugs === true;
   return {
-    software: identity.canAccessSoftware ?? true,
-    marketing: identity.canAccessMarketing === true,
+    bugs,
+    software: !bugs && (identity.canAccessSoftware ?? true),
+    marketing: !bugs && identity.canAccessMarketing === true,
     manageMarketing: identity.canManageMarketing === true,
     orgAdmin: identity.canManageUsers,
     // A pre-0.11 producer has no flag: only the CEO could transfer brands then.

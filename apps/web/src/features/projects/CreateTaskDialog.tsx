@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { type Member, REVIEWER_ROLES, TASK_TYPES, type TaskType } from '@/api/contract';
+import type { Member, TaskType } from '@/api/contract';
+import { useCatalog } from '@/api/lookups';
 import { fieldErrors, isApiError } from '@/api/errors';
 import { newIdempotencyKey, useCreateTask } from '@/api/queries';
-import { ROLE_LABEL } from '@/design-system/badge';
+import { ComboField } from '@/design-system/combo';
+import { ChoiceField } from '@/design-system/choice';
+import { catalogChoices, withNone } from '@/design-system/catalog-choices';
 import { Button } from '@/design-system/button';
 import { Dialog, DialogContent } from '@/design-system/dialog';
-import { Field, Input, Select, Textarea } from '@/design-system/field';
+import { Field, Input, Textarea } from '@/design-system/field';
 import { toast } from '@/design-system/toast';
-import { TYPE_META } from '../tasks/meta';
 
 type Errors = Partial<Record<'title' | 'description' | 'assigneeId' | 'reviewerId' | 'form', string>>;
 
@@ -16,7 +18,8 @@ export function CreateTaskDialog({ open, onOpenChange, projectId, projectKey, me
   const create = useCreateTask(projectId);
   const [, setParams] = useSearchParams();
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<TaskType>('task');
+  const [type, setType] = useState<TaskType | ''>('');
+  const catalog = useCatalog();
   const [description, setDescription] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [reviewerId, setReviewerId] = useState('');
@@ -25,7 +28,7 @@ export function CreateTaskDialog({ open, onOpenChange, projectId, projectKey, me
 
   const reset = () => {
     setTitle('');
-    setType('task');
+    setType('');
     setDescription('');
     setAssigneeId('');
     setReviewerId('');
@@ -40,7 +43,7 @@ export function CreateTaskDialog({ open, onOpenChange, projectId, projectKey, me
     create.mutate(
       {
         title: title.trim(),
-        type,
+        ...(type && catalog.has('taskTypes', type) ? { type } : {}),
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(assigneeId ? { assigneeId } : {}),
         ...(reviewerId ? { reviewerId } : {}),
@@ -64,9 +67,12 @@ export function CreateTaskDialog({ open, onOpenChange, projectId, projectKey, me
     );
   };
 
-  const options = members.map((m) => <option key={m.id} value={m.id}>{m.name} · {ROLE_LABEL[m.role]}</option>);
+  // Bug Reporters (0.20.0) are members who are never given work: not offered as assignee or reviewer.
+  // Eligibility from the catalog's role metadata (presentation only; the server re-checks every assignment).
+  const person = (m: (typeof members)[number]) => ({ id: m.id, label: m.name, description: catalog.roleLabel(m.role) });
+  const options = withNone('Unassigned', members.filter((m) => catalog.canBeAssignee(m.role)).map(person));
   // Presentation filter mirroring the server's reviewer eligibility (Team Lead included, 0.8.0); it still re-checks.
-  const reviewerOptions = members.filter((m) => REVIEWER_ROLES.includes(m.role)).map((m) => <option key={m.id} value={m.id}>{m.name} · {ROLE_LABEL[m.role]}</option>);
+  const reviewerOptions = withNone('No reviewer', members.filter((m) => catalog.canBeReviewer(m.role)).map(person));
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }}>
       <DialogContent
@@ -84,23 +90,13 @@ export function CreateTaskDialog({ open, onOpenChange, projectId, projectKey, me
           <Field label="Title" required error={errors.title}>
             {(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} autoFocus placeholder="What needs to be done?" />}
           </Field>
-          <Field label="Type">
-            {(p) => (
-              <Select {...p} value={type} onChange={(e) => setType(e.target.value as TaskType)}>
-                {TASK_TYPES.map((t) => <option key={t} value={t}>{TYPE_META[t].label}</option>)}
-              </Select>
-            )}
-          </Field>
+          <ChoiceField label="Type" options={withNone('Not specified', catalogChoices(catalog, 'taskTypes'))} value={type} onChange={(code) => setType(code as TaskType | '')} />
           <Field label="Description" error={errors.description}>
             {(p) => <Textarea {...p} value={description} maxLength={8000} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder="Context and acceptance criteria (optional)" />}
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Assignee" error={errors.assigneeId}>
-              {(p) => <Select {...p} value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}><option value="">Unassigned</option>{options}</Select>}
-            </Field>
-            <Field label="Reviewer" error={errors.reviewerId}>
-              {(p) => <Select {...p} value={reviewerId} onChange={(e) => setReviewerId(e.target.value)}><option value="">No reviewer</option>{reviewerOptions}</Select>}
-            </Field>
+            <ComboField label="Assignee" error={errors.assigneeId} options={options} value={assigneeId} onChange={setAssigneeId} />
+            <ComboField label="Reviewer" error={errors.reviewerId} options={reviewerOptions} value={reviewerId} onChange={setReviewerId} />
           </div>
           <p className="text-xs text-muted">Priority, dates, sprint and estimate can be set after creation. Eligibility is checked by the server.</p>
         </form>

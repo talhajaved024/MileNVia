@@ -60,78 +60,19 @@ export type TaskEdit = NonNullable<paths['/tasks/{task}']['patch']['requestBody'
 export type TaskPlan = NonNullable<paths['/tasks/{task}/plan']['patch']['requestBody']>['content']['application/json'];
 export type FlowConfig = NonNullable<paths['/projects/{project}/workflow']['patch']['requestBody']>['content']['application/json'];
 
-export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const satisfies readonly Priority[];
-export const TASK_TYPES = ['task', 'bug', 'story'] as const satisfies readonly TaskType[];
-export const PROJECT_STATUSES = ['planned', 'active', 'on_hold', 'completed'] as const satisfies readonly ProjectStatus[];
-
-/** Ordered task-state categories, mirrored from the contract enum for presentation order only. */
-export const TASK_STATES = ['backlog', 'todo', 'active', 'review', 'done', 'cancelled'] as const satisfies readonly TaskState[];
-// Compile-time guard: fails if the contract adds/removes a state without the UI being updated.
-type MissingState = Exclude<TaskState, (typeof TASK_STATES)[number]>;
-const _exhaustive: [MissingState] extends [never] ? true : never = true;
-void _exhaustive;
-
-/**
- * Role order for display and pickers (contract 0.8.0 adds `team_lead` between Manager and Senior; 0.9.0 adds the
- * marketing department's `marketing_manager` and `marketing_contributor`).
+/*
+ * Contract 0.21.0: no production list of codes lives here. Choices, labels, order and eligibility come from the database
+ * catalog (`src/api/lookups.ts`, `GET /lookups`) and the scoped endpoints. These types only describe the wire format.
  */
-export const ROLES = ['ceo', 'manager', 'team_lead', 'senior', 'junior', 'trainee', 'marketing_department_manager', 'marketing_manager', 'marketing_contributor'] as const satisfies readonly Role[];
-/**
- * Marketing department roles (0.9.0). Presentation only (software specialties are hidden for them); access always
- * comes from the identity's department flags and the server's answers.
- */
-export const MARKETING_ROLES: readonly Role[] = ['marketing_department_manager', 'marketing_manager', 'marketing_contributor'];
-export const isMarketingRole = (role: Role) => MARKETING_ROLES.includes(role);
-type MissingRole = Exclude<Role, (typeof ROLES)[number]>;
-const _rolesExhaustive: [MissingRole] extends [never] ? true : never = true;
-void _rolesExhaustive;
-
-/**
- * Roles the server accepts as task reviewers (docs/backend/api-handoff.md 0.8.0: the lead is an eligible reviewer).
- * Presentation filter only: the server re-checks eligibility and answers INVALID_REVIEWER.
- */
-export const REVIEWER_ROLES: readonly Role[] = ['ceo', 'manager', 'team_lead', 'senior'];
 
 /** Primary specialty (contract 0.8.0). Descriptive only; it grants no permissions. `null` = not specified. */
 export type Specialty = Schemas['Specialty'];
 export type SpecialtyValue = NonNullable<Specialty>;
-export const SPECIALTIES = [
-  'frontend', 'backend', 'full_stack', 'ui_ux', 'database_administration',
-  'creative_design', 'video_editing', 'content_marketing', 'paid_media', 'web_development',
-] as const satisfies readonly SpecialtyValue[];
-type MissingSpecialty = Exclude<SpecialtyValue, (typeof SPECIALTIES)[number]>;
-const _specialtiesExhaustive: [MissingSpecialty] extends [never] ? true : never = true;
-void _specialtiesExhaustive;
 // ---- Account domains (contract 0.10.0, BE-PEOPLE-02) --------------------------------------------------------------
 /** Immutable department of an account. `organization` is reserved for CEOs. */
 export type AccountDomain = Schemas['AccountDomain'];
-export const DOMAINS = ['software', 'marketing', 'organization'] as const satisfies readonly AccountDomain[];
-type MissingDomain = Exclude<AccountDomain, (typeof DOMAINS)[number]>;
-const _domainsExhaustive: [MissingDomain] extends [never] ? true : never = true;
-void _domainsExhaustive;
-/** The two departments people are invited into; CEOs live in the separate organization section. */
-export const DEPARTMENTS = ['software', 'marketing'] as const satisfies readonly AccountDomain[];
-export type Department = (typeof DEPARTMENTS)[number];
-
-/** Roles each domain permits (server: `roleDomain`); a role change never crosses domains (409 DOMAIN_ROLE_LOCKED). */
-export const ROLES_BY_DOMAIN: Record<AccountDomain, readonly Role[]> = {
-  software: ['manager', 'team_lead', 'senior', 'junior', 'trainee'],
-  // Department-wide Manager first (contract 0.11.0), above brand Marketing Managers and contributors.
-  marketing: ['marketing_department_manager', 'marketing_manager', 'marketing_contributor'],
-  organization: ['ceo'],
-};
-/** Optional primary specialties per domain (contract `x-primary-specialties`). Organization has none. */
-export const SPECIALTIES_BY_DOMAIN: Record<AccountDomain, readonly SpecialtyValue[]> = {
-  software: ['frontend', 'backend', 'database_administration', 'ui_ux', 'full_stack'],
-  marketing: ['creative_design', 'video_editing', 'content_marketing', 'paid_media', 'web_development'],
-  organization: [],
-};
-export const domainOfRole = (role: Role): AccountDomain => DOMAINS.find((d) => ROLES_BY_DOMAIN[d].includes(role)) ?? 'software';
-/**
- * An account's domain. A producer older than 0.10.0 sends none; every role belongs to exactly one domain, so the
- * role decides (the server's own migration rule). Never index the per-domain maps with a raw `domain`.
- */
-export const accountDomain = (account: { role: Role; domain?: AccountDomain | null }): AccountDomain => account.domain ?? domainOfRole(account.role);
+/** A department or the organization (CEO) section; which ones exist, their labels and order come from the catalog. */
+export type Department = AccountDomain;
 
 // ---- Marketing tracker (contract 0.9.0, BE-MKT-01) -------------------------------------------------------------
 export type MarketingBrand = Schemas['MarketingBrand'];
@@ -154,15 +95,18 @@ export type AnalyticsStatus = Schemas['AnalyticsStatus'];
 export type UserTaskCounts = Schemas['UserTaskCounts'];
 export type MarketingPeoplePurpose = NonNullable<NonNullable<paths['/marketing/people']['get']['parameters']['query']>['purpose']>;
 
-export const MARKETING_STATUSES = ['planned', 'in_progress', 'in_review', 'blocked', 'on_hold', 'completed', 'cancelled'] as const satisfies readonly MarketingStatus[];
-type MissingMarketingStatus = Exclude<MarketingStatus, (typeof MARKETING_STATUSES)[number]>;
-const _marketingStatusesExhaustive: [MissingMarketingStatus] extends [never] ? true : never = true;
-void _marketingStatusesExhaustive;
-export const MARKETING_PRIORITIES = ['high', 'medium', 'low'] as const satisfies readonly MarketingPriority[];
-type MissingMarketingPriority = Exclude<MarketingPriority, (typeof MARKETING_PRIORITIES)[number]>;
-const _marketingPrioritiesExhaustive: [MissingMarketingPriority] extends [never] ? true : never = true;
-void _marketingPrioritiesExhaustive;
-/** `ownerIds` replaces the owner list, at most 25 (contract 0.9.0). */
-export const MAX_MARKETING_OWNERS = 25;
+// ---- Bug Reporter workspace (contract 0.20.0, BE-BUG-01) --------------------------------------------------------
+export type BugProject = Schemas['BugProject'];
+export type BugProjectPage = Schemas['BugProjectPage'];
+export type BugReport = Schemas['BugReport'];
+export type BugReportPage = Schemas['BugReportPage'];
+type BugReportForm = NonNullable<paths['/bugs/projects/{project}/reports']['post']['requestBody']>['content']['multipart/form-data'];
+/** The text parts of `reportBug`; the optional evidence travels separately as the `file` part. */
+export type BugReportFields = Omit<BugReportForm, 'file'>;
+export type AttachmentContentType = Attachment['contentType'];
+
+// ---- Shared vocabulary (contract 0.21.0, BE-LOOKUPS-01) -----------------------------------------------------------
+/** Ordered choices, labels, eligibility metadata and limits from the database; see `src/api/lookups.ts`. */
+export type Lookups = Schemas['Lookups'];
 
 export type MemberPurpose =NonNullable<NonNullable<paths['/projects/{project}/member-candidates']['get']['parameters']['query']>['purpose']>;

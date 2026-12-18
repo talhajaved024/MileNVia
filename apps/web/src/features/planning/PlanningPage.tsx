@@ -2,7 +2,7 @@ import { FolderKanban } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { flattenPages, useProject, useProjects } from '@/api/queries';
-import { Select } from '@/design-system/field';
+import { ComboField } from '@/design-system/combo';
 import { PageHeader } from '@/design-system/page';
 import { EmptyState, ErrorState, Skeleton } from '@/design-system/states';
 import { TaskDrawer } from '../tasks/TaskDrawer';
@@ -29,9 +29,7 @@ export function PlanningPage() {
         description="Sprints, burndown, milestones and team capacity for a project."
         actions={
           list.length > 0 ? (
-            <Select aria-label="Project" value={projectId} onChange={(e) => choose(e.target.value)} className="w-auto min-w-48">
-              {list.map((p) => <option key={p.id} value={p.id}>{p.key} · {p.name}</option>)}
-            </Select>
+            <ComboField label="Project" hideLabel className="w-full sm:w-64" options={list.map((p) => ({ id: p.id, label: `${p.key} · ${p.name}` }))} value={projectId} onChange={choose} />
           ) : null
         }
       />

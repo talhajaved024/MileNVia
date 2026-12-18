@@ -21,6 +21,9 @@ const MARKETING_LINKS = [
 export function MobileNav({ onOpenMenu, onOpenSearch }: { onOpenMenu: () => void; onOpenSearch: () => void }) {
   const workspace = useWorkspace();
   const item = 'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted';
+  // Bugs-only accounts (contract 0.20.0) have one destination, already the page they are on; the header keeps the
+  // account menu (settings, sign-out). A bar with a single entry would only take space from the report form.
+  if (workspace === 'bugs') return null;
   const links = workspace === 'marketing' ? MARKETING_LINKS : SOFTWARE_LINKS;
   return (
     <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">

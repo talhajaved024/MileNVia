@@ -25,6 +25,8 @@ export interface TaskFilters {
 
 export const qk = {
   session: () => ['session'] as const,
+  /** Shared vocabulary from the database (contract 0.21.0), scoped to the signed-in identity. */
+  lookups: (userId: string) => ['lookups', userId] as const,
   projects: {
     all: () => ['projects'] as const,
     list: () => ['projects', 'list'] as const,
@@ -90,6 +92,17 @@ export const qk = {
   analytics: {
     all: () => ['analytics'] as const,
     workspace: (userId: string, workspace: 'software' | 'marketing') => ['analytics', userId, workspace] as const,
+  },
+  /**
+   * Bug Reporter workspace (contract 0.20.0). Keyed by identity and project: one reporter's submissions can never
+   * appear for another account, even before the cache is cleared on sign-in.
+   */
+  bugs: {
+    all: (userId: string) => ['bugs', userId] as const,
+    projects: (userId: string) => ['bugs', userId, 'projects'] as const,
+    /** Prefix of every project's submissions. */
+    allReports: (userId: string) => ['bugs', userId, 'reports'] as const,
+    reports: (userId: string, projectId: string) => ['bugs', userId, 'reports', projectId] as const,
   },
   marketing: {
     all: (userId: string) => ['marketing', userId] as const,

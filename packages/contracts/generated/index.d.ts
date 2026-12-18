@@ -1424,6 +1424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lookups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Ordered shared vocabulary for authenticated clients. Role metadata describes candidates only. Always use resource capabilities, membership and allowed transitions for authorization. */
+        get: operations["lookups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2056,6 +2073,126 @@ export interface components {
             items: components["schemas"]["BugReport"][];
             hasMore: boolean;
             nextCursor: string | null;
+        };
+        Lookups: {
+            domains: {
+                /** @enum {string} */
+                code: "software" | "marketing" | "organization";
+                label: string;
+                isDepartment: boolean;
+            }[];
+            roles: {
+                /** @enum {string} */
+                code: "ceo" | "manager" | "team_lead" | "senior" | "junior" | "trainee" | "bug_reporter" | "marketing_department_manager" | "marketing_manager" | "marketing_contributor";
+                label: string;
+                domain: components["schemas"]["AccountDomain"];
+                shortLabel: string;
+                acceptsSpecialty: boolean;
+                canBeReviewer: boolean;
+                canBeAssignee: boolean;
+            }[];
+            specialties: {
+                /** @enum {string} */
+                code: "frontend" | "backend" | "database_administration" | "ui_ux" | "full_stack" | "creative_design" | "video_editing" | "content_marketing" | "paid_media" | "web_development";
+                label: string;
+                domain: components["schemas"]["AccountDomain"];
+            }[];
+            projectStatuses: {
+                /** @enum {string} */
+                code: "planned" | "active" | "on_hold" | "completed";
+                label: string;
+            }[];
+            taskTypes: {
+                /** @enum {string} */
+                code: "task" | "bug" | "story";
+                label: string;
+            }[];
+            taskStates: {
+                /** @enum {string} */
+                code: "backlog" | "todo" | "active" | "review" | "done" | "cancelled";
+                label: string;
+            }[];
+            taskPriorities: {
+                /** @enum {string} */
+                code: "urgent" | "high" | "normal" | "low";
+                label: string;
+            }[];
+            taskSorts: {
+                /** @enum {string} */
+                code: "rank" | "number" | "updated" | "due";
+                label: string;
+            }[];
+            myWorkSorts: {
+                /** @enum {string} */
+                code: "due" | "updated" | "number";
+                label: string;
+            }[];
+            myWorkStates: {
+                /** @enum {string} */
+                code: "review" | "active" | "todo" | "backlog" | "done" | "cancelled";
+                label: string;
+            }[];
+            sprintStates: {
+                /** @enum {string} */
+                code: "planned" | "active" | "closed";
+                label: string;
+            }[];
+            marketingStatuses: {
+                /** @enum {string} */
+                code: "planned" | "in_progress" | "in_review" | "blocked" | "on_hold" | "completed" | "cancelled";
+                label: string;
+            }[];
+            marketingPriorities: {
+                /** @enum {string} */
+                code: "high" | "medium" | "low";
+                label: string;
+            }[];
+            themes: {
+                /** @enum {string} */
+                code: "system" | "light" | "dark";
+                label: string;
+            }[];
+            densities: {
+                /** @enum {string} */
+                code: "comfortable" | "compact";
+                label: string;
+            }[];
+            labelColors: {
+                code: string;
+                label: string;
+            }[];
+            bugEvidenceTypes: {
+                /** @enum {string} */
+                code: "image/png" | "image/jpeg" | "text/plain";
+                label: string;
+                extensions: string[];
+            }[];
+            taskAttachmentTypes: {
+                /** @enum {string} */
+                code: "text/plain";
+                label: string;
+                extensions: string[];
+            }[];
+            timezones: string[];
+            limits: {
+                bugFeature: number;
+                bugTitle: number;
+                bugDescription: number;
+                bugFileMinBytes: number;
+                bugFileMaxBytes: number;
+                taskFileMaxBytes: number;
+                marketingOwners: number;
+            };
+            /** @description Inclusive number of days ending today in the project timezone. */
+            reportRanges?: {
+                code: string;
+                label: string;
+            }[];
+            /** @description ISO weekday codes, Monday (1) through Sunday (7). */
+            weekdays?: {
+                code: string;
+                label: string;
+            }[];
         };
     };
     responses: never;
@@ -6390,6 +6527,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BugReport"];
+                };
+            };
+            /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lookups: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Non-secret session marker for detecting a later login in another tab sharing the cookie. */
+                "X-Session-Instance"?: components["parameters"]["SessionInstance"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lookups"];
                 };
             };
             /** @description 400 validation, 401 unauthenticated, 403 forbidden, 404 absent, 409 conflict, 413 size, 429 limit, 503 busy or 500 internal */

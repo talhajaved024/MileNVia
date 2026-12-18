@@ -1,3 +1,4 @@
+import { lookups } from "./lookups.mjs";
 import { readFileSync } from "node:fs";
 const contract = JSON.parse(
   readFileSync(
@@ -129,6 +130,7 @@ export function domain(db, secret) {
     // Passive identity checks and stream heartbeats must not count as user activity.
     if (
       op !== "me" &&
+      op !== "lookups" &&
       op !== "events" &&
       op !== "users" &&
       actor.idle_until - now < 1740000
@@ -259,6 +261,7 @@ export function domain(db, secret) {
         return { codes };
       });
     }
+    if (op === "lookups") return lookups(sql, contract);
     if (op === "me")
       return {
         id: actor.public_id,
@@ -848,7 +851,6 @@ export function domain(db, secret) {
         onlineUntil,
         verifiedHash: ctx.verifiedHash,
         query,
-        specialties: contract["x-primary-specialties"],
       });
     if (
       [

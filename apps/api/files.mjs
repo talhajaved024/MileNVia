@@ -1,3 +1,4 @@
+import { TASK_FILE_MAX_BYTES } from "./upload-limits.mjs";
 import busboy from "busboy";
 import { createWriteStream, constants } from "node:fs";
 import { mkdir, unlink, lstat, open } from "node:fs/promises";
@@ -19,7 +20,7 @@ export async function receive(stream, headers, dir) {
         files: 1,
         fields: 0,
         parts: 2,
-        fileSize: 1048577,
+        fileSize: TASK_FILE_MAX_BYTES + 1,
         headerPairs: 16,
       },
     });
@@ -56,7 +57,7 @@ export async function receive(stream, headers, dir) {
         } catch {
           problem = 400;
         }
-        if (size > 1048576) problem = 413;
+        if (size > TASK_FILE_MAX_BYTES) problem = 413;
         hash.update(chunk);
         cb(null, chunk);
       },
@@ -90,7 +91,7 @@ export async function receive(stream, headers, dir) {
     const bound = new Transform({
       transform(chunk, enc, cb) {
         received += chunk.length;
-        if (received > 1064960) {
+        if (received > TASK_FILE_MAX_BYTES + 16384) {
           problem = 413;
           cb(Error("size"));
         } else cb(null, chunk);

@@ -164,12 +164,13 @@ async function request<P extends keyof paths, M extends Method>(
 }
 
 /** Shared transport for the non-JSON operations (multipart upload, byte downloads). */
-async function send(method: 'GET' | 'POST', url: string, init: { body?: BodyInit; signal?: AbortSignal; accept?: string }): Promise<Response> {
+async function send(method: 'GET' | 'POST', url: string, init: { body?: BodyInit; signal?: AbortSignal; accept?: string; idempotencyKey?: string }): Promise<Response> {
   const headers = new Headers({ Accept: init.accept ?? 'application/json' });
   if (method !== 'GET') {
     const token = csrf.get();
     if (token) headers.set('X-CSRF-Token', token);
   }
+  if (init.idempotencyKey) headers.set('Idempotency-Key', init.idempotencyKey);
   const session = bindSession(headers, url);
   let response: Response;
   try {
@@ -191,6 +192,9 @@ async function send(method: 'GET' | 'POST', url: string, init: { body?: BodyInit
 }
 
 type UploadPath = '/tasks/{task}/attachments';
+/** multipart/form-data operations with text parts as well as an optional file (contract 0.20.0 `reportBug`). */
+type FormPath = '/bugs/projects/{project}/reports';
+type FormParts<O> = O extends { requestBody: { content: { 'multipart/form-data': infer F } } } ? F : never;
 type DownloadPath = '/tasks/{task}/attachments/{attachment}' | '/jobs/{job}/result';
 
 export const api = {
@@ -204,6 +208,23 @@ export const api = {
     form.append('file', options.file, options.file.name);
     const response = await send('POST', buildUrl(path, options.path as Record<string, unknown>), { body: form, signal: options.signal });
     return (await response.json()) as ResponseOf<P, 'post'>;
+  },
+  /**
+   * multipart/form-data submission with typed text parts and at most one file (contract 0.20.0 `reportBug`). The
+   * browser sets the multipart boundary (no Content-Type here); CSRF, the tab's session marker and the
+   * Idempotency-Key travel as headers like every other write. Never retried here.
+   */
+  submitForm: async <P extends FormPath>(
+    path: P,
+    options: { path: PathParams<Op<P, 'post'>>; fields: Omit<FormParts<Op<P, 'post'>>, 'file'>; file?: File | null; idempotencyKey: string; signal?: AbortSignal },
+  ): Promise<ResponseOf<P, 'post'>> => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(options.fields as Record<string, string>)) form.append(name, value);
+    if (options.file) form.append('file', options.file, options.file.name);
+    const response = await send('POST', buildUrl(path, options.path as Record<string, unknown>), { body: form, signal: options.signal, idempotencyKey: options.idempotencyKey });
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (payload === undefined) throw new ApiError({ kind: 'invalid_response', status: response.status, code: 'INVALID_RESPONSE', message: 'Expected a JSON response' });
+    return payload as ResponseOf<P, 'post'>;
   },
   /** Byte download (attachments, CSV job results); parsed as a Blob, never interpreted as HTML. */
   download: async <P extends DownloadPath>(path: P, options: { path: PathParams<Op<P, 'get'>>; signal?: AbortSignal }): Promise<Blob> => {

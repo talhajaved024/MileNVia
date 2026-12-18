@@ -1,6 +1,8 @@
 # UI handoff: screens, operations, states, tokens and evidence
 
-Owner: Claude Code · Contract: `@pm/contracts` **0.11.0** (sha256 `b3d5f3fa…`) · Updated 2026-12-09.
+Owner: Claude Code · Contract: `@pm/contracts` **0.21.1** (sha256 `9b6b9d1e…`) · Updated 2026-12-18 (themed pickers,
+§1b; database-backed choices, §1a; Bug Reporter and the six-box two-factor challenge on 0.20.0; older sections keep the version they were
+written for).
 Status per requirement: [`status.md`](./status.md). Gaps: [`handoff-requests.md`](./handoff-requests.md). Code: `apps/web/src`.
 
 ## 1. Screen → operation map
@@ -36,7 +38,83 @@ No screen shows a `BlockedState` in 0.11.0.
 | `/admin` → People (`?tab=users&dept=software\|marketing`) | `GET /users?domain=organization\|software\|marketing&limit=25` (one list and cursor each), `POST /users/invite` (`domain` + that domain's `role` and optional `specialty`; CEOs only from the Organization section), `POST /users/{u}/role` (same domain only), `PATCH /users/{u}/specialty` (the saved domain's specialties or `null`), `POST /users/{u}/resend-invite` (`{expectedVersion}`, 0.12.0), `POST /users/{u}/password-reset` (`{expectedVersion}`, reset email, 0.13.0), `POST /users/{u}/mfa-reset` (`{expectedVersion, password}`, 0.16.0) | `canManageUsers`; *Resend invitation…* only with `User.canResendInvite`; *Reset two-factor…* only with `User.mfaEnrolled`, never for a CEO or yourself |
 | `/admin` (Audit, System) | `GET /users` (unfiltered, audit names), `PATCH /users/{u}/specialty` (`changeSpecialty`; set, change or clear), `…/deactivate`, `…/password-reset`, `GET /admin/audit`, `GET /admin/storage`, `POST /admin/backups` (202) → `GET /jobs/{j}` | `canManageUsers` (route redirects otherwise) |
 | Command palette (Ctrl/Cmd+K) | `GET /projects?q=`, `GET /search` | — |
+| `/bugs` (0.20.0) | `GET /bugs/projects?limit=100` (`bugProjects`, every page). With exactly one project it opens `/bugs/:projectId` directly; with none it says a manager or the CEO adds the reporter first | `Identity.canReportBugs`; anyone else sees "Not available" |
+| `/bugs/:projectId` | `GET /bugs/projects/{p}/reports?limit=25` (`myBugReports`, own reports only, newest first): `KEY-n`, title, feature, submitted time, "Evidence attached", status chip. Nothing links to internal tasks or files | Membership: 404/403 or a project missing from `bugProjects` shows "This project is no longer available" and drops its cached reports |
+| `/bugs/:projectId/new` | `POST /bugs/projects/{p}/reports` (`reportBug`): one `multipart/form-data` request with `feature`, `title`, `description` and at most one `file`, sent with `X-CSRF-Token` and a UUID `Idempotency-Key` that is reused only to resubmit an unchanged draft. The description is "Steps to reproduce / Expected result / Actual result" joined as labelled sections | Same as above. The form is locked while sending; success replaces the draft with the server's report and shows a banner on the list |
+| Sign-in challenge (0.20.0 UX) | `POST /auth/login` with `otp`: six digits from the six-box field (sent automatically once), or a recovery code from the separate mode | — |
 | `/__dev/ui` | Design-system gallery, **development builds only** | — |
+
+## 1a. Vocabulary inventory: screen → catalog group or scoped endpoint (0.21.x)
+
+Rule (owner, 2026-12-18; CLAUDE.md "Database-driven data"): every list, label, order, limit, file type and eligibility
+choice comes from `GET /lookups` (loaded once per identity by `useLookups`, provided by `LookupsGate`, read with
+`useCatalog()`) or from the scoped endpoint for the records. Only icons, tones, colours and hint text may be keyed by
+code, and they never generate choices. An unknown code shows its raw value; a saved value the catalog dropped stays
+visible as a disabled "(no longer available)" option (`catalogChoices`, §1b) and is never submitted again.
+
+| Screen / control | Catalog groups | Records from |
+|---|---|---|
+| App shell | whole catalog (gate: loading status; alert with Retry and Sign out; no fallback) | `/lookups` |
+| Status, priority, type badges; board columns; calendar and timeline chips | `taskStates`, `taskPriorities`, `taskTypes` | tasks, workflow |
+| Task properties (type, priority, assignee, reviewer, labels) | `taskTypes`, `taskPriorities`, roles `canBeAssignee`/`canBeReviewer`, `labelColors` (no preselected colour) | project members, project labels |
+| Create task | `taskTypes` (none preselected; omitted unless chosen), roles `canBeAssignee`/`canBeReviewer` | project members |
+| State menu, bulk move | `taskStates` order and labels | `Task.allowedStates` (bulk: the states every selected task allows) |
+| Task filters (list, board, calendar) | `taskStates`, `taskSorts`, `sprintStates` label, roles `canBeAssignee` | members, sprints |
+| Workflow editor | `taskStates` (a new column has no category until chosen) | workflow |
+| My Work | `myWorkStates` (filter and grouping order), `myWorkSorts` | `/me/work`, `/me/reviews` |
+| Project create/edit, overview | `projectStatuses` (create: "Not set", omitted), `timezones` (a saved legacy zone kept), role labels | `/users` (owner picker, HR-0018), `member-candidates?purpose=lead` (Team Lead, overview) |
+| Sprints | `sprintStates` labels and order | sprints |
+| Calendar headings | `weekdays` (by ISO code of each column's date) | — |
+| Reports range shortcuts | `reportRanges` (code = inclusive day count) | metrics |
+| Analytics | `taskStates` / `marketingStatuses` order and labels (series colours keyed by code) | analytics rows (personal wording from rows, HR-0018) |
+| Marketing tracker, sheet, new task | `marketingStatuses`, `marketingPriorities`, `limits.marketingOwners` | brands, `/marketing/people` |
+| Notifications | `marketingStatuses` labels | notifications |
+| People (sections, tabs, invite, role change, specialty) | `domains` (`isDepartment`), `roles` (`shortLabel`, `acceptsSpecialty`, `canBeAssignee`), `specialties` | `/users?domain=` |
+| Add member | roles `canBeAssignee` (no workload ⇒ plain add) | `member-candidates` |
+| Settings | `domains`, `specialties`, `themes`, `densities` (hints keyed by code), `timezones` | `/me/preferences` |
+| Bug report form | `bugEvidenceTypes`, `limits.bugFeature/bugTitle/bugDescription/bugFileMinBytes/bugFileMaxBytes` | bug projects, reports |
+| Task attachments | `taskAttachmentTypes`, `limits.taskFileMaxBytes` | attachments |
+
+Navigation names ("Software", "Marketing", "Bugs" workspaces) are app areas gated by `Identity` capabilities, not
+catalog vocabulary. The development gallery (`/__dev/ui`) makes no API calls and shows a note instead of catalog badges.
+
+## 1b. Pickers and selection controls (React Aria, 2026-12-18)
+
+Built on `react-aria-components` 1.23.0 and `@internationalized/date` 3.12.4 (installed by Codex,
+`docs/backend/claude-themed-controls.md`). There are no native `<select>`, `<datalist>` or date/time inputs left:
+`node scripts/audit-web-controls.mjs --check` exits 0. The two file inputs (bug evidence, task attachments) stay native
+behind their "Choose file…" buttons. All options are data from the catalog or from scoped endpoints (§1a); the
+components never invent, reorder or preselect a choice.
+
+| Component (`src/design-system/`) | Use | Behaviour |
+|---|---|---|
+| `ChoiceField` (`choice.tsx`) | short and medium lists: statuses, priorities, types, roles, departments, specialties, sprints, milestones, sorts, carry-over | button + listbox; the label, value, placeholder, hint and error are wired by React Aria; `''` is a real "Any / Not set / Unassigned" option distinct from nothing chosen (`withNone`); `size="sm"` + `hideLabel` for toolbars |
+| `ComboField` (`combo.tsx`) | long or growing lists: time zones, project owners, assignees and reviewers, marketing managers, project switchers | type to filter (accent- and case-insensitive); only listed ids can be chosen, abandoned text restores the chosen label; distinct loading (disabled, "Loading…"), failed (alert + Retry) and no-match states |
+| `catalogChoices`, `withNone` (`catalog-choices.ts`) | catalog group → options | server order and labels; a saved code the catalog dropped is listed first, disabled, "(no longer available)" |
+| `DateField`, `DateRangeField`, `DateTimeField` (`date-field.tsx`) | create/edit dialogs, filters, report range, manual time | segment entry plus a Monday-first calendar popover with named Previous/Next and today marked; values are `YYYY-MM-DD` (no time-zone shift); Clear when optional; `min`/`max` cross-limits; a range is applied only when both ends are chosen (both URL values change together); manual time is wall time in the profile zone, labelled with it, and a time skipped by a clock change is refused |
+| `CommitDateField` | task property dates (save on change) | typing and browsing never save; one save on a calendar pick, Enter, Clear or leaving the field with a new date, after validation; Escape restores the saved date |
+| `Checkbox`, `SwatchRadioGroup` (`checkbox.tsx`) | bulk selection (with indeterminate "select all"), workflow transitions, checklist, review required, recovery-codes confirmation; label colours | drawn box with check/minus icons over the real input; swatches are radios named by the colour's catalog label |
+
+**Inside modals.** `DialogContent`, `ConfirmDialog` and `Sheet` render a click-through, full-viewport layer inside their
+content and provide it as the popover container (`overlay-container.tsx`). Popovers therefore stay inside Radix's focus
+trap and outside-press boundary, and React Aria keeps them on screen (a popover rendered directly in the offset drawer
+was clamped wrongly and ran off the right edge; found by `controls.spec.ts`). Dialogs are centred with `inset-0 m-auto`
+instead of a translate transform, which would re-anchor that layer. The modal's Escape is held back while a picker
+popover is open or a date field has an unsaved draft: the first Escape closes the list or discards the draft, the next
+closes the modal. Focus returns to the picker's trigger when the popover closes (Radix would otherwise leave it on the
+dialog container). The required asterisk sits outside the `<Label>` element, so a field's name stays "Timezone", not
+"Timezone *", while React Aria hides the rest of the form behind an open list.
+
+**Changes in behaviour.** Closing a sprint now defaults to "Return to the backlog" rather than silently preselecting the
+next sprint. Saved time zones that the catalog no longer lists, in Settings and project edit, are shown disabled
+rather than offered again.
+
+**Tests.** `src/design-system/pickers.test.tsx` covers the listbox order, selected and disabled options, "Any" versus
+nothing, keyboard use with focus return, use inside a dialog (axe), combobox filtering and restore, loading and Retry,
+leap-day and clear round trips, a Monday-first calendar pick, and the committing date field (no save while typing, one
+save on Enter, Escape restore, validation, draft Escape inside a modal). Component tests drive the pickers through
+`src/test/pickers.ts`, and browser specs through `tests/e2e/pickers.ts` (`choose`, `pickerOptions`,
+`expectPickerValue`, `setDate`, `tick`). Neither helper uses React Aria's hidden native `<select>`.
 
 ## 2. UI state matrix
 
@@ -63,6 +141,8 @@ No screen shows a `BlockedState` in 0.11.0.
 | Live updates | One SSE stream: `resync` → refetch active queries; `task.changed` → coalesced (600 ms) invalidation of that task's views. On close: backoff 2 s → 60 s, "Polling" indicator and a 60 s bounded refetch of notifications. |
 | Unsaved edits | A single `useBlocker` + `beforeunload` guard, fed by title, description and comment drafts, and by the tracker row sheet (closing it with edits asks first). |
 | Async jobs | CSV export and backup poll `/jobs/{id}` with backoff (1 s → 5 s) until done or failed. Download errors map `EXPORT_EXPIRED`. |
+| Bug report submission (0.20.0) | Client checks match the server: trimmed single-line feature (≤120) and title (≤200) and a description of ≤4,000 code points without control characters. Evidence must be a real PNG or JPEG (signature checked) or strict UTF-8 text, 1–4,999,999 bytes, and is renamed to `screenshot.png`, `screenshot.jpg` or `snippet.txt` so local file names never leave the browser. Server errors: `INVALID_FILE` (400/413) and `STORAGE_LIMIT` show at the attachment; `INVALID_MULTIPART` and `KEY_REUSED` (a new key, then submit again) show in the form alert; 429 disables Submit for `Retry-After` seconds; a lost answer or 5xx keeps the draft and says resubmitting unchanged is safe (same key, server replay). Leaving a started draft asks "Discard this bug report?". |
+| Two-factor challenge (0.20.0 UX) | One real `<input inputmode=numeric autocomplete=one-time-code>` drawn as six boxes; letters or a seventh digit are refused whole, never clipped. Six ASCII digits submit once from the input event; a synchronous guard covers Enter and Verify too. `INVALID_FACTOR` empties the field, refocuses it and shows the error, with no retry. A lost answer says sign-in was not confirmed and waits for the person. 429 disables Verify for `Retry-After` seconds. An expired pre-session token returns to the password step with the password cleared. Switching to or from recovery-code mode clears both codes. |
 
 ### Roles, specialties and staffing (0.8.0)
 
@@ -74,6 +154,7 @@ No screen shows a `BlockedState` in 0.11.0.
 | Manager approval | A lock icon and "Manager approval required" in place of Add, linked by `aria-describedby` to one explanation under the list. |
 | Shared assignment | An inline group under the row: an explanation, then Cancel / **Confirm shared assignment** (focus moves to Confirm; Cancel returns focus to Add; after adding, focus returns to search). |
 | Project people | About: **Manager / Owner** and **Team Lead** (or *Unassigned*) as separate fields. Roster: *Owner* tag; the lead is identified by the Team Lead role badge. |
+| Bug Reporter (0.20.0) | Role badge "Bug Reporter" (warning tone). Inviting one hides and clears the specialty. Their People row has no specialty action. A role change into or out of the role warns that project memberships must be removed first (`REMOVE_MEMBERSHIP_FIRST`). In Add member they show "Reports bugs only · never assigned work" and are added without a shared-assignment step (the server offers them to the CEO and managers only). They never appear in assignee, reviewer, assignee-filter or mention lists. |
 
 ## 3. Design tokens
 
@@ -182,6 +263,7 @@ Verification: `responsive-a11y.spec.ts` ran axe on all 16 routes plus the drawer
   - Analytics (0.11.0): the doughnut is one `role=img` whose name lists the total and every status count; its legend shows each count as text, and hovering a segment or legend entry swaps the centre readout. Each stacked bar row carries its breakdown as screen-reader text ("2 In Progress, 1 Done"); segments have hover tooltips.
   - Status series colours (`--series-*` in `styles/index.css`), fixed lifecycle order. Software: Backlog neutral, To Do blue, In Progress orange, In Review violet, Done green, Cancelled magenta. Marketing: Planned blue, In Progress orange, In Review aqua, Blocked red, On Hold violet, Completed green, Cancelled magenta, No status neutral. `validate_palette.js` results: software passes every check in both modes (light worst adjacent CVD ΔE 18.1, dark 10.1); marketing passes in light (CVD 10.2) and in dark sits at CVD 7.8 for Blocked/In Review, the legal floor band, covered by the 2px gaps, the legend with counts and the table. Light orange, aqua and magenta are below 3:1 on white, so counts are always visible as text. The two workspaces colour In Review differently because aqua next to green (software review → done) fails the dark-mode check.
 - **Forms:** labels, hints and errors are wired through `Field`. The OTP field uses `autocomplete="one-time-code"`; passwords use `new-password` / `current-password`.
+- **Bugs workspace and two-factor challenge (2026-12-18):** axe (incl. contrast) passes on `/bugs/:id`, `/bugs/:id/new` and Settings as a reporter in light and dark at 390 and 1440px. It also passes on the CEO invite dialog with Bug Reporter chosen, the Bugs home and form during the reporter run, and the two-factor challenge in both themes. The six boxes are `aria-hidden` mirrors of the labelled input, so screen readers, autofill and paste use one native field. In forced colours each box keeps a border and the focused field an outline. The caret blink stops with reduced motion. The evidence drop area is a focusable labelled group whose paste turns text into `snippet.txt`; the hidden file input is reached through its "Choose file…" button.
 - **Not yet run:** manual NVDA/VoiceOver passes, 200%/400% zoom review, Windows High Contrast (Phase 4).
 
 ## 5. Responsive evidence
@@ -197,6 +279,8 @@ found by the overflow test on the board.
 - The calendar becomes an agenda list below the `@3xl` container width.
 - The task detail moves properties after the description (one instance; a sticky sidebar on wide containers).
 - Lists become cards; the marketing tracker becomes cards below the `@4xl` container width, and its wide table keeps the Task ID column pinned while scrolling.
+
+Bugs workspace (0.20.0): the seeded reporter's `/bugs`, `/bugs/:id`, `/bugs/:id/new` and Settings run at all six widths with no page-level overflow and no bottom bar (the only workspace page is Bugs; Settings stays in the account menu). The two-factor challenge fits 320px (also 200% zoom of 640px) with each box at least 32px wide. Page headers now cap their action area at the header width (`min-w-0 max-w-full`), so a long project name in a picker no longer widens the page. Planning overflowed by 8px at 320px before this fix.
 
 Screenshots are written to `apps/web/test-results/screenshots/` (untracked).
 

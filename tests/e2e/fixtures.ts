@@ -1,15 +1,16 @@
+import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { type APIRequestContext, expect, type Locator, request, test } from '@playwright/test';
 
 /**
  * Seeded role logins; contract 0.8.0 adds `team_lead`, 0.9.0 the two marketing roles, 0.11.0 the marketing department
- * Manager (fresh seeds write all nine).
+ * Manager, 0.20.0 the Bug Reporter (fresh seeds write all ten).
  */
-export type RoleName = 'ceo' | 'manager' | 'team_lead' | 'senior' | 'junior' | 'trainee' | 'marketing_department_manager' | 'marketing_manager' | 'marketing_contributor';
-export const ROLES: RoleName[] = ['ceo', 'manager', 'team_lead', 'senior', 'junior', 'trainee', 'marketing_department_manager', 'marketing_manager', 'marketing_contributor'];
+export type RoleName = 'ceo' | 'manager' | 'team_lead' | 'senior' | 'junior' | 'trainee' | 'bug_reporter' | 'marketing_department_manager' | 'marketing_manager' | 'marketing_contributor';
+export const ROLES: RoleName[] = ['ceo', 'manager', 'team_lead', 'senior', 'junior', 'trainee', 'bug_reporter', 'marketing_department_manager', 'marketing_manager', 'marketing_contributor'];
 /** Roles an older credentials file does not have; specs that need them skip when absent. */
-export const OPTIONAL_ROLES: RoleName[] = ['marketing_department_manager', 'marketing_manager', 'marketing_contributor'];
+export const OPTIONAL_ROLES: RoleName[] = ['bug_reporter', 'marketing_department_manager', 'marketing_manager', 'marketing_contributor'];
 export const BASE = process.env.PM_E2E_BASE_URL ?? 'http://localhost:5173';
 export const AUTH_DIR = resolve(import.meta.dirname, '../../apps/web/test-results/.auth');
 export const stateFile = (role: RoleName) => resolve(AUTH_DIR, `${role}.json`);
@@ -98,4 +99,23 @@ export function loginFor(role: RoleName): { email: string; password: string } {
   const login = credentials()[role];
   if (!login) throw new Error(`No ${role} login in ${CREDENTIALS_FILE}. Seed a fresh database.`);
   return login;
+}
+
+// ---- TOTP (RFC 6238, SHA-1, 6 digits, 30 s), for the two-factor sign-in specs ----------------------------------
+function base32(secret: string): Buffer {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secret.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+  return Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+}
+export function totp(secret: string, at = Date.now()): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = createHmac('sha1', base32(secret)).update(counter).digest();
+  const o = h[h.length - 1]! & 0xf;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+/** Waits for the next 30-second step, so a code is never one the server already accepted. */
+export async function nextTotpStep(page: { waitForTimeout: (ms: number) => Promise<void> }) {
+  await page.waitForTimeout(30_000 - (Date.now() % 30_000) + 1_000);
 }

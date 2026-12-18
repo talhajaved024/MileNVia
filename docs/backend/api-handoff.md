@@ -1,4 +1,14 @@
-# API handoff 0.20.0
+# API handoff 0.21.1 · Calendar choices
+
+Uncommitted working-tree handoff. Migration 018 adds reportRanges (inclusive day counts as string codes) and weekdays (ISO 1 through 7) to GET /api/v1/lookups. See [the themed control instructions for Claude](claude-themed-controls.md). The controls use these options and the existing scoped application APIs.
+
+## Earlier API handoff 0.21.0 · Database-backed choices
+
+Uncommitted working-tree handoff per owner instruction. Apply migration 017 before using the updated contract and generated types. See the [Claude migration checklist](claude-lookups.md) and packages/contracts/fixtures/lookups.json (abbreviated timezone list for tests only).
+
+GET /api/v1/lookups requires a current session, accepts X-Session-Instance and returns Lookups. The response contains ordered display choices and server limits shared by authenticated accounts. No record IDs, activity or business records are included. Membership, action capabilities and workflow state still govern which choices can be used on a resource. This read does not extend the idle timeout.
+
+## Earlier API handoff 0.20.0
 
 Local contract commit `fd9b73e` on `backend/bug-reporter`. Use migration 016, the updated lockfile and [Claude's Bugs and sign-in instructions](claude-bugs-and-totp.md). The fixture is `packages/contracts/fixtures/bug-report.json`.
 

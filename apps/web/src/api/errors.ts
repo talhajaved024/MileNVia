@@ -176,6 +176,8 @@ const CODE_COPY: Record<string, { title: string; message: string }> = {
   SESSION_REPLACED: { title: 'Signed out', message: SESSION_REPLACED_MESSAGE },
   // Invitations (contract 0.12.0, BE-INV-01).
   INVITE_NOT_PENDING: { title: 'Invitation no longer pending', message: 'This person has already set a password or their account changed. The latest details are loaded.' },
+  // Bug Reporter (contract 0.20.0): a role change into or out of it needs the person off every active project.
+  REMOVE_MEMBERSHIP_FIRST: { title: 'Remove project memberships first', message: 'This person still belongs to an active project. Remove them from every active project, then change the role.' },
   DOMAIN_ROLE_LOCKED: { title: 'Department is permanent', message: 'A person’s department cannot change, so their role can only change within it. Invite them again for another department.' },
 };
 

@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isMarketingRole } from "./marketing.mjs";
 import { hash, token, fail } from "./security.ts";
-function roleDomain(role) {
-  if (role === "ceo") return "organization";
-  return isMarketingRole(role) ? "marketing" : "software";
-}
 export function admin({
   op,
   sql,
@@ -15,7 +10,6 @@ export function admin({
   params,
   page,
   query,
-  specialties,
   audit,
   now,
   transaction,
@@ -23,6 +17,18 @@ export function admin({
   onlineUntil,
   verifiedHash,
 }) {
+  function roleDomain(role) {
+    const row = sql(
+      "SELECT domain FROM lookup_options WHERE kind='roles' AND code=?",
+    ).get(role);
+    if (!row) fail(400, "INVALID_ROLE");
+    return row.domain;
+  }
+  function validSpecialty(role, specialty) {
+    return sql(
+      "SELECT 1 FROM lookup_options r JOIN lookup_options s ON s.domain=r.domain WHERE r.kind='roles' AND r.code=? AND json_extract(r.metadata,'$.acceptsSpecialty')=1 AND s.kind='specialties' AND s.code=?",
+    ).get(role, specialty);
+  }
   const userSelect =
     "SELECT id,public_id,name,active,role,domain,specialty,version,(SELECT token_hash FROM sessions WHERE user_id=users.id) presence_session,(active=0 AND password_hash='invited') pending,EXISTS(SELECT 1 FROM mfa_credentials m WHERE m.user_id=users.id) mfa FROM users WHERE 1";
   const userDto = (u) => ({
@@ -103,11 +109,7 @@ export function admin({
       const domain = roleDomain(body.role);
       if (body.domain && domain !== body.domain)
         fail(400, "DOMAIN_ROLE_MISMATCH");
-      if (
-        body.specialty &&
-        (body.role === "bug_reporter" ||
-          !specialties[domain].includes(body.specialty))
-      )
+      if (body.specialty && !validSpecialty(body.role, body.specialty))
         fail(400, "INVALID_SPECIALTY");
       const id = randomUUID();
       const row = sql(
@@ -170,11 +172,7 @@ export function admin({
       );
     }
     if (op === "changeSpecialty") {
-      if (
-        body.specialty &&
-        (u.role === "bug_reporter" ||
-          !specialties[u.domain].includes(body.specialty))
-      )
+      if (body.specialty && !validSpecialty(u.role, body.specialty))
         fail(400, "INVALID_SPECIALTY");
       sql(
         "UPDATE users SET specialty=?,version=version+1,updated_at=? WHERE id=?",

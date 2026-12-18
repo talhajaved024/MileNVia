@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject, type UIMatch } from 'react-router';
 import { useProject } from '@/api/queries';
 import { LoginPage } from '@/auth/LoginPage';
@@ -11,6 +12,9 @@ function ProjectCrumb({ id }: { id: string }) {
   const project = useProject(id);
   return <>{project.data?.name ?? 'Project'}</>;
 }
+
+/** Lazy, so the Bugs workspace code stays out of the initial chunk. */
+const BugProjectCrumb = lazy(async () => ({ default: (await import('@/features/bugs/BugsPages')).BugProjectCrumb }));
 
 const crumb = (label: string): RouteHandle => ({ crumb: () => label });
 
@@ -68,6 +72,23 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, lazy: async () => ({ Component: (await import('@/features/marketing/MarketingPage')).MarketingPage }) },
               { path: 'analytics', handle: crumb('Analytics'), lazy: async () => ({ Component: (await import('@/features/analytics/AnalyticsPage')).MarketingAnalyticsPage }) },
+            ],
+          },
+          // Bug Reporter workspace (contract 0.20.0): the only workspace a reporter has; others get "Not available".
+          {
+            path: 'bugs',
+            handle: crumb('Bugs'),
+            element: <RequireDepartment department="bugs" />,
+            children: [
+              { index: true, lazy: async () => ({ Component: (await import('@/features/bugs/BugsPages')).BugsHome }) },
+              {
+                path: ':projectId',
+                handle: { crumb: (m: UIMatch) => <Suspense fallback="Project"><BugProjectCrumb id={m.params.projectId ?? ''} /></Suspense> } satisfies RouteHandle,
+                children: [
+                  { index: true, lazy: async () => ({ Component: (await import('@/features/bugs/BugsPages')).BugProjectPage }) },
+                  { path: 'new', handle: crumb('New report'), lazy: async () => ({ Component: (await import('@/features/bugs/ReportBugPage')).ReportBugPage }) },
+                ],
+              },
             ],
           },
           { path: 'admin', handle: crumb('Admin'), lazy: async () => ({ Component: (await import('@/features/admin/AdminPage')).AdminPage }) },
